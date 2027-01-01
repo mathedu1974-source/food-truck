@@ -302,7 +302,7 @@ function recordGame(){if(!V||V.phase!=='end'||!V.gid||V.forced||prof.last===V.gi
 function noteHof(){if(!V||FBON)return;const hof=ls.get('ft_hof')||{};let ch=false;V.players.forEach(p=>{if(p.badge&&p.id!==V.you){hof[p.id]={name:p.name,w:p.rec.w,m:p.rec.m,truck:p.truck,color:p.color};ch=true}});if(ch)ls.set('ft_hof',hof)}
 
 /* ---------- 계정 (account.js). 로그인하면 전적과 트럭을 계정에서 읽고, 아니면 이 기기에 저장 ---------- */
-const ACC=typeof BGAccount==='undefined'?{on:false,user:null,data:null}:BGAccount.open({game:'food-truck',scope:LOCAL?'_'+me.pid:'',notify:s=>toast(s),onchange:()=>{fromAcc();refreshHome()},onhall:()=>pushRoom(),
+const ACC=typeof BGAccount==='undefined'?{on:false,user:null,data:null}:BGAccount.open({game:'food-truck',scope:LOCAL?'_'+me.pid:'',notify:s=>toast(s),onchange:()=>{fromAcc();refreshHome()},onhall:()=>pushRoom(),guest:()=>{const g=guestProf();return Object.assign({hist:g.hist},g.stats)},
  onsignup(){ls.set(PKEY,Object.assign({},ls.get(PKEY)||{},{stats:{games:0,wins:0,money:0},hist:[]}))}});
 const FBON=ACC.on;let hall=null;
 function guestProf(){const p=ls.get(PKEY)||{};return{truck:cleanTruck(p.truck),stats:Object.assign({games:0,wins:0,money:0},p.stats||{}),hist:Array.isArray(p.hist)?p.hist:[],last:p.last}}

@@ -12,9 +12,11 @@
 <script src="../account.js"></script>
 <script>
 const ACC = BGAccount.open({
-  game: 'saboteur',            // food-truck, gang-of-dice, saboteur, fog-harbour-night, minivilles, poker, blackjack
+  game: 'saboteur',            // food-truck, gang-of-dice, saboteur, fog-harbour-night, minivilles, poker, blackjack, yutnori, catan
   notify: s => toast(s),       // 짧은 안내 문구
   onchange: () => drawHome(),  // 로그인, 로그아웃, 전적 변경 때. 여기서 화면을 다시 그림
+  guest: () => null,           // 로그인 없이 기기에 쌓은 기록 {games, wins, money, hist}. 이 게임을 계정으로 처음 열 때 옮김 (생략 가능)
+  onsignup: () => {},          // 기기 기록을 계정으로 옮긴 뒤. 여기서 기기 기록을 비움 (생략 가능)
   onhall: () => {}             // 명예의 전당 기록이 올라가거나 갱신된 때 (생략 가능)
 });
 </script>

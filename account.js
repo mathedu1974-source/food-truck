@@ -5,7 +5,7 @@
 "use strict";
 const CONFIG={key:'AIzaSyCvrq-6r6odF_fZwHBK5KZ_OJMWj3bO66w',pid:'boardgame-night-ab894'};
 const ON=!!(CONFIG.key&&CONFIG.pid),DOM='@food-truck.example.com',ROOT='projects/'+CONFIG.pid+'/databases/(default)/documents';
-const GAMES={'food-truck':'푸드트럭 눈치대전','gang-of-dice':'갱 오브 다이스',saboteur:'사보타지','fog-harbour-night':'안개항의 밤',minivilles:'미니빌',poker:'포커',blackjack:'블랙잭'};
+const GAMES={'food-truck':'푸드트럭 눈치대전','gang-of-dice':'갱 오브 다이스',saboteur:'사보타지','fog-harbour-night':'안개항의 밤',minivilles:'미니빌',poker:'포커',blackjack:'블랙잭',yutnori:'윷놀이',catan:'카탄'};
 /* 명예의 전당 조건. firestore.rules의 qual과 같아야 합니다. */
 const qual=(game,w,m)=>w>=10||(game==='food-truck'&&m>=1000);
 /* 뱃지는 전적에서 계산하며 따로 저장하지 않습니다. rec: {games, wins, money} 또는 null */
@@ -40,7 +40,10 @@ function open(opt){
  const changed=()=>{if(opt.onchange)try{opt.onchange()}catch(e){console.error(e)}};
  const PK=()=>'bga_profile_'+user.uid,savePf=()=>{if(pf&&user)ls.set(PK(),pf)};
  const loadPf=()=>{pf=user?Object.assign({nick:'',photo:'',dirty:0},ls.get(PK())||{}):null};
- load();loadPf();
+ /* 게임별 이름이 아직 없으면 보관해 둔 별명(없으면 아이디)을 바로 씀 */
+ const fillName=()=>{if(c&&!c.name&&user)c.name=(pf&&pf.nick)||cutName(user.id)};
+ const loadAll=()=>{loadPf();load();fillName()};
+ loadAll();
  function signedIn(j,id){user={uid:j.localId,id,rt:j.refreshToken};ls.set(AK,user);tok={t:j.idToken,exp:Date.now()+(+j.expiresIn-120)*1000}}
  function signOut(){user=null;tok=null;wait='';clearTimeout(timer);clearTimeout(eTimer);ls.set(AK,null);c=null;pf=null;changed()}
  async function token(){if(tok&&Date.now()<tok.exp)return tok.t;const u=user;
@@ -68,9 +71,9 @@ function open(opt){
  const profileOf=uid=>/^[A-Za-z0-9]{1,128}$/.test(uid)?getDoc('profiles/'+uid,true).then(d=>d&&{nick:d.nick,photo:photoOk(d.photo)}):Promise.resolve(null);
  async function run(){if(!user||!c)return;const u=user.uid,me=user,ok=()=>user&&user.uid===u;let later=0,hit=false,d=await getDoc(upath(u));if(!ok())return;
   if(!d){/* 이 계정으로 이 게임을 처음 엶: 이 기기의 기록을 명예의 전당 조건에 못 미치는 만큼만 옮김 */
-   const s=c.seed||{},g=Math.min(100,int(s.games));
+   const s=c.seed||(opt.guest&&opt.guest())||{},g=Math.min(100,int(s.games));
    await fs('commit',{writes:[{update:{name:ROOT+'/'+upath(u),fields:enc({name:c.name||me.id,look:c.look,g,w:Math.min(9,g,int(s.wins)),m:game==='food-truck'?Math.min(999,int(s.money)):0,hist:JSON.stringify(histIn(s.hist)),last:''})},updateTransforms:GT,currentDocument:{exists:false}}]});
-   if(!ok())return;c.dirty=0;d=await getDoc(upath(u));if(!ok())return}
+   if(!ok())return;if(g&&!c.seed&&opt.onsignup)opt.onsignup();c.dirty=0;d=await getDoc(upath(u));if(!ok())return}
   delete c.seed;
   while(c.pend.length){const p=c.pend[0];
    if(p.gid===d.last){c.pend.shift();save();continue}
@@ -94,7 +97,7 @@ function open(opt){
  async function allRecords(){if(!user)return{};const u=user.uid,j=await fs('batchGet',{documents:Object.keys(GAMES).map(g=>ROOT+'/'+upath(u,g))}),o={};
   j.forEach(x=>{if(!x.found)return;const d=dec(x.found.fields),g=x.found.name.split('/').pop();o[g]={title:GAMES[g],name:d.name,games:d.g,wins:d.w,money:d.m,hist:histIn(jp(d.hist,[])),inHall:qual(g,d.w,d.m),badges:badges(g,{games:d.g,wins:d.w,money:d.m})}});return o}
  async function signUp(id,pw,seed){const j=await auth('signUp',{email:id+DOM,password:pw});signedIn(j,id);seed=seed||{};pf={nick:cutName(seed.name)||cutName(id),photo:'',dirty:1};savePf();if(game){c=blank();c.name=pf.nick;c.look=JSON.stringify(seed.look||{});c.seed={games:seed.games,wins:seed.wins,money:seed.money,hist:seed.hist};save()}await sync()}
- async function signIn(id,pw){signedIn(await auth('signInWithPassword',{email:id+DOM,password:pw}),id);load();loadPf();await sync()}
+ async function signIn(id,pw){signedIn(await auth('signInWithPassword',{email:id+DOM,password:pw}),id);loadAll();await sync()}
  async function changePassword(old,pw){const id=user.id;const j=await auth('signInWithPassword',{email:id+DOM,password:old}),r=await auth('update',{idToken:j.idToken,password:pw});signedIn({localId:j.localId,idToken:r.idToken,refreshToken:r.refreshToken,expiresIn:r.expiresIn},id)}
  async function remove(pw){const id=user.id,u=user.uid,j=await auth('signInWithPassword',{email:id+DOM,password:pw});signedIn(j,id);clearTimeout(timer);clearTimeout(eTimer);await q;clearTimeout(timer);
   await fs('commit',{writes:Object.keys(GAMES).flatMap(g=>[{delete:ROOT+'/'+hpath(u,g)},{delete:ROOT+'/'+upath(u,g)}]).concat({delete:ROOT+'/profiles/'+u})});await auth('delete',{idToken:j.idToken});Object.keys(GAMES).forEach(g=>ls.set('bga_'+g+'_'+u,null));ls.set('bga_profile_'+u,null);signOut()}
@@ -131,7 +134,7 @@ function open(opt){
    busy=false;if(done){close();tell(done)}else fm.querySelectorAll('button').forEach(b=>b.disabled=false)})}
  addEventListener('online',sync);
  /* 같은 주소의 다른 탭에서 로그인하거나 로그아웃하면 따라감 */
- addEventListener('storage',e=>{if(e.key!==AK)return;const n=ON?ls.get(AK):null;if((n&&n.uid)===(user&&user.uid)){if(n)user=n;return}clearTimeout(timer);clearTimeout(eTimer);tok=null;wait='';user=n;load();loadPf();changed();sync()});
+ addEventListener('storage',e=>{if(e.key!==AK)return;const n=ON?ls.get(AK):null;if((n&&n.uid)===(user&&user.uid)){if(n)user=n;return}clearTimeout(timer);clearTimeout(eTimer);tok=null;wait='';user=n;loadAll();changed();sync()});
  sync();
  return{on:ON,get user(){return user?{uid:user.uid,id:user.id}:null},get wait(){return wait},
   record,get data(){return c?{name:c.name,look:jp(c.look,{}),games:c.g,wins:c.w,money:c.m,hist:c.hist,badges:badges(game,{games:c.g,wins:c.w,money:c.m}),pending:c.pend.length,inHall:qual(game,c.w,c.m)}:null},

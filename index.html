@@ -280,7 +280,7 @@ function hostNet(code,h){
  if(LOCAL){const ch=new BroadcastChannel(PREFIX+code);ch.onmessage=e=>{const m=e.data;if(m.to==='host')h.msg(m.from,m.d)};setTimeout(h.open,0);return{send:(cid,d)=>ch.postMessage({to:cid,d}),isOpen:()=>false}}
  dropPeer();const base=PREFIX+code,alive={},diag=[];let bi=0,cl=null,stop=false;
  function tryBroker(){if(stop)return;if(bi>=BROKERS.length){h.err({type:'network',detail:diag.join(' / ')});return}
-  const c=mqtt.connect(BROKERS[bi],{clientId:'fth'+rid(),keepalive:20,connectTimeout:7000,reconnectPeriod:0,will:{topic:base+'/host',payload:'',retain:true,qos:0}});
+  const c=mqtt.connect(BROKERS[bi],{clientId:'fth'+rid(),keepalive:20,connectTimeout:7000,reconnectPeriod:0,will:{topic:base+'/host',payload:'0',retain:true,qos:0}});
   let ok=false,taken=false,checking=true;curPeer=c;
   const next=why=>{if(ok||stop)return;diag.push((bi+1)+':'+why);try{c.end(true)}catch(e){}if(curPeer===c){bi++;tryBroker()}};
   c.on('connect',()=>{if(stop)return;
@@ -449,7 +449,7 @@ function startHost(code,saved){me.role='host';me.code=code;status='방을 여는
   err(e){if(e.type==='unavailable-id'){if(saved){status='이 방 코드가 아직 사용 중입니다. 잠시 후 다시 시도하세요.';V=null;G=null;home()}else startHost(randCode())}else{status='방 연결 오류('+e.type+'). 인터넷 연결을 확인하고, 미리보기 화면이 아닌 브라우저에서 열었는지 확인하세요.'+(e.detail?' ['+e.detail+']':'');V?render():home()}}});
  chat=G.chat||[];V=null;home()}
 function leaveLocal(){dropPeer();net=null;G=null;V=null;me.role='';chat=[];unread=0;prevS=null;ls.set('ft_sess',null);modal=null;showModal();showChat();home()}
-function doLeave(){if(me.role==='host'){Object.keys(link).forEach(k=>net.send(link[k],{t:'closed'}));if(curPeer&&curPeer.publish)try{curPeer.publish(PREFIX+me.code+'/host','',{retain:true})}catch(e){}status='방을 닫았습니다.';setTimeout(leaveLocal,400)}else{if(net)net.send({t:'leave'});status='';setTimeout(leaveLocal,400)}}
+function doLeave(){if(me.role==='host'){Object.keys(link).forEach(k=>net.send(link[k],{t:'closed'}));if(curPeer&&curPeer.publish)try{curPeer.publish(PREFIX+me.code+'/host','0',{retain:true})}catch(e){}status='방을 닫았습니다.';setTimeout(leaveLocal,400)}else{if(net)net.send({t:'leave'});status='';setTimeout(leaveLocal,400)}}
 function startClient(code){me.role='client';me.code=code;status='방에 연결하는 중...';V=null;home();
  net=clientNet(code,{open(){status='';ls.set('ft_sess',{role:'client',code,name:me.name});net.send({t:'hello',pid:me.pid,name:me.name})},
   msg(m){if(me.role!=='client')return;if(m.t==='closed'){status='방장이 방을 닫았습니다.';leaveLocal();return}

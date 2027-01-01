@@ -278,11 +278,11 @@ let curPeer=null;function dropPeer(){if(curPeer){try{curPeer.end(true)}catch(e){
 const rid=()=>Math.random().toString(36).slice(2,10);
 function hostNet(code,h){
  if(LOCAL){const ch=new BroadcastChannel(PREFIX+code);ch.onmessage=e=>{const m=e.data;if(m.to==='host')h.msg(m.from,m.d)};setTimeout(h.open,0);return{send:(cid,d)=>ch.postMessage({to:cid,d}),isOpen:()=>false}}
- dropPeer();const base=PREFIX+code,alive={};let bi=0,cl=null,stop=false;
- function tryBroker(){if(stop)return;if(bi>=BROKERS.length){h.err({type:'network'});return}
+ dropPeer();const base=PREFIX+code,alive={},diag=[];let bi=0,cl=null,stop=false;
+ function tryBroker(){if(stop)return;if(bi>=BROKERS.length){h.err({type:'network',detail:diag.join(' / ')});return}
   const c=mqtt.connect(BROKERS[bi],{clientId:'fth'+rid(),keepalive:20,connectTimeout:7000,reconnectPeriod:0,will:{topic:base+'/host',payload:'',retain:true,qos:0}});
   let ok=false,taken=false,checking=true;curPeer=c;
-  const next=()=>{if(ok||stop)return;try{c.end(true)}catch(e){}if(curPeer===c){bi++;tryBroker()}};
+  const next=why=>{if(ok||stop)return;diag.push((bi+1)+':'+why);try{c.end(true)}catch(e){}if(curPeer===c){bi++;tryBroker()}};
   c.on('connect',()=>{if(stop)return;
    if(ok){c.publish(base+'/host','1',{retain:true});h.open();return}
    c.subscribe(base+'/host');
@@ -292,8 +292,8 @@ function hostNet(code,h){
    if(t===base+'/host'){if(checking&&p==='1')taken=true;return}
    if(t!==base+'/up')return;let m;try{m=JSON.parse(p)}catch(e){return}if(!m||!m.from)return;
    if(m.d&&m.d.t==='bye'){if(alive[m.from]){delete alive[m.from];h.gone(m.from)}return}alive[m.from]=1;h.msg(m.from,m.d)});
-  c.on('error',()=>{if(!ok)next()});
-  c.on('close',()=>{if(stop)return;if(ok)h.down();else next()})}
+  c.on('error',e=>{if(!ok)next('error '+(e&&e.message||e))});
+  c.on('close',()=>{if(stop)return;if(ok)h.down();else next('close')})}
  tryBroker();
  return{send:(cid,d)=>{if(cl&&cl.connected)cl.publish(base+'/dn/'+cid,JSON.stringify(d))},isOpen:cid=>!!alive[cid]};
 }
@@ -446,7 +446,7 @@ function startHost(code,saved){me.role='host';me.code=code;status='방을 여는
  net=hostNet(code,{open(){clearTimeout(startHost.h);status='';ls.set('ft_sess',{role:'host',code,name:me.name});drawChat();sync()},msg:hostMsg,
   down(){status='중계 서버와 연결이 끊겨 다시 연결하는 중입니다. 그동안 새로 들어올 수 없습니다.';V?render():home()},
   gone(cid){const pid=Object.keys(link).find(k=>link[k]===cid);if(pid){delete link[pid];const p=P(pid);if(p){p.online=false;p.offAt=Date.now()}if(G.phase==='lobby')G.players=G.players.filter(x=>x.id!==pid);sync()}},
-  err(e){if(e.type==='unavailable-id'){if(saved){status='이 방 코드가 아직 사용 중입니다. 잠시 후 다시 시도하세요.';V=null;G=null;home()}else startHost(randCode())}else{status='방 연결 오류('+e.type+'). 인터넷 연결을 확인하고, 미리보기 화면이 아닌 브라우저에서 열었는지 확인하세요.';V?render():home()}}});
+  err(e){if(e.type==='unavailable-id'){if(saved){status='이 방 코드가 아직 사용 중입니다. 잠시 후 다시 시도하세요.';V=null;G=null;home()}else startHost(randCode())}else{status='방 연결 오류('+e.type+'). 인터넷 연결을 확인하고, 미리보기 화면이 아닌 브라우저에서 열었는지 확인하세요.'+(e.detail?' ['+e.detail+']':'');V?render():home()}}});
  chat=G.chat||[];V=null;home()}
 function leaveLocal(){dropPeer();net=null;G=null;V=null;me.role='';chat=[];unread=0;prevS=null;ls.set('ft_sess',null);modal=null;showModal();showChat();home()}
 function doLeave(){if(me.role==='host'){Object.keys(link).forEach(k=>net.send(link[k],{t:'closed'}));if(curPeer&&curPeer.publish)try{curPeer.publish(PREFIX+me.code+'/host','',{retain:true})}catch(e){}status='방을 닫았습니다.';setTimeout(leaveLocal,400)}else{if(net)net.send({t:'leave'});status='';setTimeout(leaveLocal,400)}}

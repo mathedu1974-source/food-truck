@@ -413,7 +413,7 @@ function randomPlay(p){const c=p.committed[rnd(p.committed.length)-1],need=CARDS
   if(pool.length)a.truck=pool[rnd(pool.length)-1].id;const r=doCard(p,a);if(!r.e){setLast(p,c,'play',r.w);p.committed.splice(k0,1);return}}
  log(p.name+': '+CARDS[c].n+' 버림(무작위 진행)');setLast(p,c,'discard');p.committed.splice(k0,1)}
 /* 시간 초과 또는 방장의 대신 진행: 아직 고르지 않은 사람의 선택을 무작위로 정합니다. */
-function force(){if(G.phase==='place'){G.players.forEach(p=>{if(!p.placed){p.placed=[rnd(G.venues.length)-1,rnd(G.venues.length)-1];log(p.name+': 무작위 배치')}});checkPlace()}
+function force(){if(G.phase==='place'){G.players.forEach(p=>{if(!p.placed){const a=rnd(G.venues.length)-1;let b;do{b=rnd(G.venues.length)-1}while(b===a);p.placed=[a,b];log(p.name+': 무작위 배치')}});checkPlace()}
  else if(G.phase==='pick'){G.players.forEach(p=>{if(p.picked)return;const cs=p.hand.length&&Math.random()<.5?[p.hand[rnd(p.hand.length)-1]]:[];if(cs.length)p.hand.splice(p.hand.indexOf(cs[0]),1);p.committed=cs;p.picked=true;log(p.name+': 카드 무작위 선택')});checkPick()}
  else if(G.phase==='act'){randomPlay(G.players[G.turn]);advanceFrom(G.turn+1)}}
 /* ---------- AI 대리 플레이 (나간 사람의 자리를 방장 기기가 대신 둡니다) ---------- */
@@ -438,7 +438,7 @@ function bestUse(p,card){const base=score(p.id,G.venues,G.trucks);let best={g:-1
  return best}
 function botDo(p){
  if(G.phase==='place'){const w=G.venues.map(v=>Math.max(1,(v.die+1)/2+(v.ev==='bonus'?4:v.ev==='quiet'?-3:v.ev==='lone'?2:0))),tot=w.reduce((a,b)=>a+b,0),pickV=()=>{let r=Math.random()*tot;for(let i=0;i<w.length;i++){r-=w[i];if(r<=0)return i}return w.length-1};
-  p.placed=[pickV(),pickV()];checkPlace()}
+  const v1=pickV();let v2;do{v2=pickV()}while(v2===v1);p.placed=[v1,v2];checkPlace()}
  else if(G.phase==='pick'){const last=G.round>=ROUNDS,cand=[...new Set(p.hand)].map(c=>({c,g:bestUse(p,c).g})).filter(x=>x.g>=(last?CARDS[x.c].val+.01:2.5)).sort((a,b)=>b.g-a.g).slice(0,2).map(x=>x.c);
   cand.forEach(c=>p.hand.splice(p.hand.indexOf(c),1));p.committed=cand;p.picked=true;checkPick()}
  else if(G.phase==='act'){let bc=null,bb={g:-1e9};p.committed.forEach(c=>{const b=bestUse(p,c);if(b.g>bb.g){bb=b;bc=c}});
@@ -458,7 +458,7 @@ function apply(pid,a){const p=P(pid);if(!p)return'참가자가 아닙니다.';co
  case'start':if(!host||G.phase!=='lobby')return;if(G.players.length<2)return'2명 이상이어야 시작할 수 있습니다.';setup();break;
  case'opt':if(!host||G.phase!=='lobby')return;G.opt.events=!G.opt.events;break;
  case'limit':if(!host||G.phase!=='lobby')return;G.opt.timer=G.opt.timer===false;break;
- case'place':if(G.phase!=='place'||p.placed)return;if(!Array.isArray(a.v)||a.v.length!==2||!a.v.every(x=>Number.isInteger(x)&&x>=0&&x<G.venues.length))return'트럭 2대를 배치하세요.';p.placed=a.v.slice();checkPlace();break;
+ case'place':if(G.phase!=='place'||p.placed)return;if(!Array.isArray(a.v)||a.v.length!==2||!a.v.every(x=>Number.isInteger(x)&&x>=0&&x<G.venues.length))return'트럭 2대를 배치하세요.';if(a.v[0]===a.v[1])return'내 트럭 2대는 서로 다른 장소에 놓아야 합니다.';p.placed=a.v.slice();checkPlace();break;
  case'pick':{if(G.phase!=='pick'||p.picked)return;const cs=Array.isArray(a.cards)?a.cards.slice(0,20):[],rest=p.hand.slice();for(const c of cs){const k=rest.indexOf(c);if(k<0)return'가지고 있지 않은 카드입니다.';rest.splice(k,1)}p.committed=cs;p.hand=rest;p.picked=true;checkPick();break}
  case'play':case'discard':{if(G.phase!=='act'||G.players[G.turn].id!==pid)return'지금은 차례가 아닙니다.';const k=p.committed.indexOf(a.card);if(k<0)return'이번 라운드에 고르지 않은 카드입니다.';
   if(a.t==='play'){const r=doCard(p,a);if(r.e)return r.e;setLast(p,a.card,'play',r.w)}else{if(hasTarget(a.card,p.id,G.venues,G.trucks))return'쓸 수 있는 카드는 버릴 수 없습니다. 대상을 골라 사용하세요.';log(p.name+': '+CARDS[a.card].n+' 버림');setLast(p,a.card,'discard')}p.committed.splice(k,1);advanceFrom(G.turn+1);break}
@@ -511,8 +511,8 @@ function startClient(code){me.role='client';me.code=code;status='방에 연결�
 /* ---------- 규칙 익히기 ---------- */
 const TOUR=[
  ['목표','<p>5라운드 동안 <b>돈을 가장 많이 버는 사람</b>이 이깁니다.</p><p>돈은 손님에게서 나오고, 손님은 같은 장소에 있는 트럭끼리 똑같이 나눠 갖습니다. 그래서 "어디가 붐빌까"를 읽는 게임입니다.</p><div class="ex">한 라운드의 순서<br>① 배치 → ② 주사위 → ③ 카드 → ④ 정산</div>'],
- ['① 배치: 몰래, 동시에','<p>모두가 동시에 트럭 2대를 차고에서 장소로 보냅니다. 서로의 선택은 전원이 확정할 때까지 보이지 않습니다.</p><p>2대를 한 장소에 몰아도 되고 나눠도 됩니다.</p><div class="ex">이 시점에는 손님 수를 모릅니다. 장소마다 주사위 크기만 다릅니다.<br>불꽃 축제는 1~20명, 대학가는 1~6명.</div>'],
- ['② 주사위와 나누기','<p>배치가 공개되면 장소마다 주사위를 굴려 손님 수를 정합니다. 손님 수를 그 장소의 <b>트럭 수</b>로 나눈 몫이 트럭 1대의 수입입니다. 나머지는 버립니다.</p><div class="ex">불꽃 축제: 손님 14명, 트럭 3대 → 14 ÷ 3 = <b>4원씩</b>, 나머지 2 버림<br>대학가: 손님 5명, 트럭 1대 → <b>5원</b></div><p>큰 장소가 항상 이득은 아닙니다. 사람이 아니라 트럭 수로 나누므로, 내 트럭 2대가 한 곳에 있으면 몫을 두 번 받습니다.</p>'],
+ ['① 배치: 몰래, 동시에','<p>모두가 동시에 트럭 2대를 차고에서 장소로 보냅니다. 서로의 선택은 전원이 확정할 때까지 보이지 않습니다.</p><p>내 트럭 2대는 서로 다른 장소에 놓아야 합니다.</p><div class="ex">이 시점에는 손님 수를 모릅니다. 장소마다 주사위 크기만 다릅니다.<br>불꽃 축제는 1~20명, 대학가는 1~6명.</div>'],
+ ['② 주사위와 나누기','<p>배치가 공개되면 장소마다 주사위를 굴려 손님 수를 정합니다. 손님 수를 그 장소의 <b>트럭 수</b>로 나눈 몫이 트럭 1대의 수입입니다. 나머지는 버립니다.</p><div class="ex">불꽃 축제: 손님 14명, 트럭 3대 → 14 ÷ 3 = <b>4원씩</b>, 나머지 2 버림<br>대학가: 손님 5명, 트럭 1대 → <b>5원</b></div><p>큰 장소가 항상 이득은 아닙니다. 사람 수가 아니라 트럭 수로 나눕니다.</p>'],
  ['③ 카드: 골라 두고, 차례로','<p>카드는 1인당 17장(13종)이 전부이고 <b>다시 채워지지 않습니다.</b> 강한 카드일수록 장수가 적습니다.</p><p>주사위 결과를 본 뒤, 이번 라운드에 쓸 카드를 손에서 골라 초록 매트에 올립니다. 그다음 선 플레이어부터 한 장씩 차례로 사용합니다.</p><div class="ex">자주 하는 실수<br>· 매트에 올린 카드는 이번 라운드에 반드시 써야 합니다. 손으로 돌아오지 않고, 버릴 수도 없습니다.<br>· 0장을 올려도 됩니다. 남은 카드는 게임이 끝날 때 카드에 적힌 금액(1~4원)이 됩니다.<br>· 같은 카드를 같은 대상에 여러 번 써도 됩니다. 쓸 대상이 하나도 없는 카드만 버립니다.</div>'],
  ['④ 정산: 계산 순서','<p>계산은 화면이 대신 해 줍니다. 순서만 알아 두면 카드 효과를 예측할 수 있습니다.</p><div class="ex">주사위 → 전단지(+3) → 행사 → 소나기(절반) → 트럭 수로 나누기 → 단골손님·덤·단독 영업</div><p>각 장소 아래의 <b>"지금 정산하면"</b> 줄이 현재 상태 기준의 트럭당 수입을 보여 줍니다. 누가 카드를 쓸 때마다 바로 바뀝니다.</p>'],
  ['행사 카드 읽는 법','<p>방장이 대기실에서 켰을 때만 나옵니다. 기본 규칙에 익숙해진 뒤에 켜는 것을 권합니다.</p><p>· 라운드가 시작될 때 <b>1장</b>이 한 장소에 놓입니다.<br>· <b>놓인 그 장소에만</b> 적용됩니다.<br>· 같은 장소에 새 행사가 놓여 교체되기 전까지 <b>계속 남습니다.</b><br>· 효과는 <b>정산 때 자동</b>으로 적용됩니다. 외울 필요 없이 장소의 노란 "행사" 표시와 "지금 정산하면" 숫자를 보면 됩니다.</p><div class="ex">북적북적(트럭 3대 이상이면 손님 2배)이 놓인 야구장, 주사위 6<br>트럭 3대 → 12 ÷ 3 = 4원씩<br>트럭 2대 → 6 ÷ 2 = 3원씩<br>행사에 따라 붐비는 곳이 오히려 유리해지기도 합니다.</div>']
@@ -597,8 +597,8 @@ function render(){showChat();if(!V){home();return}
  const need=ui.card?CARDS[ui.card].need:[];const wantTruck=myTurn&&ui.card&&(need[0]==='own'||need[0]==='other')&&!ui.truck;
  const placing=V.phase==='place'&&my&&!my.ready;
  const wantVenue=(placing&&ui.place.includes(null))||(myTurn&&ui.card&&(need[0]==='venue'||(need.includes('dest')&&ui.truck)));
- if(V.phase==='place'){msg=my.ready?`다른 사람을 기다리는 중 (${waitN}/${n})`:'장소를 눌러 트럭 2대를 몰래 보내세요';
-  coach='<b>생각할 점</b> 손님 수는 아직 모릅니다(주사위 범위만 다름). 손님은 그 장소의 트럭 수로 나눕니다. 예: 12명에 트럭 3대면 4원씩, 6명에 혼자면 6원. 보낸 트럭을 누르면 차고로 돌아옵니다.'+(V.events?' 노란 "행사" 표시가 있는 장소는 규칙이 다릅니다.':'')}
+ if(V.phase==='place'){msg=my.ready?`다른 사람을 기다리는 중 (${waitN}/${n})`:'서로 다른 장소 2곳을 눌러 트럭을 몰래 보내세요';
+  coach='<b>생각할 점</b> 손님 수는 아직 모릅니다(주사위 범위만 다름). 손님은 그 장소의 트럭 수로 나눕니다. 예: 12명에 트럭 3대면 4원씩, 6명에 혼자면 6원. 내 트럭 2대는 서로 다른 장소에 놓아야 하고, 보낸 트럭을 누르면 차고로 돌아옵니다.'+(V.events?' 노란 "행사" 표시가 있는 장소는 규칙이 다릅니다.':'')}
  else if(V.phase==='pick'){msg=my.ready?`다른 사람을 기다리는 중 (${waitN}/${n})`:'이번 라운드에 쓸 카드를 매트에 올리세요';
   coach='<b>주의</b> 매트에 올린 카드는 이번 라운드에 반드시 써야 하고, 카드는 다시 채워지지 않습니다(17장으로 5라운드). 0장이어도 됩니다. 장소 아래 "지금 정산하면"이 현재 예상 수입입니다.'}
  else if(V.phase==='act'){msg=myTurn?(ui.card?(wantTruck?(need[0]==='own'?'내 트럭을 고르세요':'다른 사람의 트럭을 고르세요'):need.includes('dest')?'옮길 장소를 고르세요':'장소를 고르세요'):'내 차례! 사용할 카드를 고르세요'):`${esc(turnP.name)}의 차례`;
@@ -710,7 +710,7 @@ document.addEventListener('click',e=>{
   return}
  if(V.phase==='place'&&my&&!my.ready){
   if(T&&Vn){const k=+T.dataset.t.split('-').pop();if(ui.place[k]!=null){ui.place[k]=null;return render()}}
-  if(Vn){const k=ui.place.indexOf(null);if(k>=0){ui.place[k]=+Vn.dataset.v;render()}}}
+  if(Vn){const k=ui.place.indexOf(null),v=+Vn.dataset.v;if(k>=0){if(ui.place.includes(v))return toast('내 트럭 2대는 서로 다른 장소에 놓아야 합니다.');ui.place[k]=v;render()}}}
 });
 window.addEventListener('beforeunload',e=>{if(me.role==='host'&&G&&G.phase!=='lobby'&&G.phase!=='end'){e.preventDefault();e.returnValue=''}});
 home();

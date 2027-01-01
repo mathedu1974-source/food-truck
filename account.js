@@ -5,7 +5,7 @@
 "use strict";
 const CONFIG={key:'AIzaSyCvrq-6r6odF_fZwHBK5KZ_OJMWj3bO66w',pid:'boardgame-night-ab894'};
 const ON=!!(CONFIG.key&&CONFIG.pid),DOM='@food-truck.example.com',ROOT='projects/'+CONFIG.pid+'/databases/(default)/documents';
-const GAMES={'food-truck':'푸드트럭 눈치대전','gang-of-dice':'갱 오브 다이스',saboteur:'사보타지','fog-harbour-night':'안개항의 밤',minivilles:'미니빌'};
+const GAMES={'food-truck':'푸드트럭 눈치대전','gang-of-dice':'갱 오브 다이스',saboteur:'사보타지','fog-harbour-night':'안개항의 밤',minivilles:'미니빌',poker:'포커',blackjack:'블랙잭'};
 /* 명예의 전당 조건. firestore.rules의 qual과 같아야 합니다. */
 const qual=(game,w,m)=>w>=10||(game==='food-truck'&&m>=1000);
 /* 뱃지는 전적에서 계산하며 따로 저장하지 않습니다. rec: {games, wins, money} 또는 null */

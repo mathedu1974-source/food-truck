@@ -142,7 +142,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 <button id="chatBtn" aria-label="채팅 열기/닫기" title="눌러서 열고 닫기, 끌어서 위치 옮기기"><svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 011 1v10a1 1 0 01-1 1h-8l-5 4v-4H4a1 1 0 01-1-1V6a1 1 0 011-1z" fill="currentColor"/></svg><b id="chatN"></b></button>
 <div id="chatPanel"><header><span>채팅</span><button class="ghost sm" id="chatFold" type="button">접기</button></header><div id="chatList"></div><form id="chatForm"><input id="chatIn" maxlength="200" placeholder="메시지 입력" autocomplete="off"><button type="submit">전송</button></form></div>
 <div id="toast"></div>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 <script>
 "use strict";
 /* ---------- 상수 ---------- */
@@ -257,29 +257,47 @@ const me={pid:ss.get('ft_pid_tab')||ls.get('ft_pid')||('p'+Math.random().toStrin
 if(LOCAL){me.pid='p'+Math.random().toString(36).slice(2,10)}else ls.set('ft_pid',me.pid);
 
 /* ---------- 통신 ---------- */
-let curPeer=null;function dropPeer(){if(curPeer){try{curPeer.destroy()}catch(e){}curPeer=null}}
+/* 중계 서버(MQTT over WebSocket)를 거쳐 메시지를 주고받습니다. 기기끼리 직접 연결하지 않으므로 통신망 종류의 영향을 덜 받습니다.
+   방장은 base/host 에 "열림" 표시를 남기고 base/up 을 듣습니다. 참가자는 base/dn/<자기 id> 를 듣습니다. */
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+let curPeer=null;function dropPeer(){if(curPeer){try{curPeer.end(true)}catch(e){}curPeer=null}}
+const rid=()=>Math.random().toString(36).slice(2,10);
 function hostNet(code,h){
  if(LOCAL){const ch=new BroadcastChannel(PREFIX+code);ch.onmessage=e=>{const m=e.data;if(m.to==='host')h.msg(m.from,m.d)};setTimeout(h.open,0);return{send:(cid,d)=>ch.postMessage({to:cid,d}),isOpen:()=>false}}
- dropPeer();const peer=new Peer(PREFIX+code),conns={};curPeer=peer;
- peer.on('open',h.open);
- peer.on('connection',c=>{const cid=c.peer;conns[cid]=c;c.on('data',d=>h.msg(cid,d));c.on('close',()=>{if(conns[cid]===c){delete conns[cid];h.gone(cid)}})});
- peer.on('disconnected',()=>{if(peer.destroyed)return;h.down();setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},1500)});
- peer.on('error',e=>{if(!peer.destroyed)h.err(e)});
- return{send:(cid,d)=>{const c=conns[cid];if(c&&c.open)c.send(d)},isOpen:cid=>!!(conns[cid]&&conns[cid].open)};
+ dropPeer();const base=PREFIX+code,alive={};let bi=0,cl=null,stop=false;
+ function tryBroker(){if(stop)return;if(bi>=BROKERS.length){h.err({type:'network'});return}
+  const c=mqtt.connect(BROKERS[bi],{clientId:'fth'+rid(),keepalive:20,connectTimeout:7000,reconnectPeriod:0,will:{topic:base+'/host',payload:'',retain:true,qos:0}});
+  let ok=false,taken=false,checking=true;curPeer=c;
+  const next=()=>{if(ok||stop)return;try{c.end(true)}catch(e){}if(curPeer===c){bi++;tryBroker()}};
+  c.on('connect',()=>{if(stop)return;
+   if(ok){c.publish(base+'/host','1',{retain:true});h.open();return}
+   c.subscribe(base+'/host');
+   setTimeout(()=>{if(stop||curPeer!==c)return;checking=false;if(taken){stop=true;try{c.options.will=null;c.end(true)}catch(e){}h.err({type:'unavailable-id'});return}
+    ok=true;cl=c;c.options.reconnectPeriod=2000;c.unsubscribe(base+'/host');c.subscribe(base+'/up');c.publish(base+'/host','1',{retain:true});h.open()},1300)});
+  c.on('message',(t,buf)=>{const p=buf.toString();
+   if(t===base+'/host'){if(checking&&p==='1')taken=true;return}
+   if(t!==base+'/up')return;let m;try{m=JSON.parse(p)}catch(e){return}if(!m||!m.from)return;
+   if(m.d&&m.d.t==='bye'){if(alive[m.from]){delete alive[m.from];h.gone(m.from)}return}alive[m.from]=1;h.msg(m.from,m.d)});
+  c.on('error',()=>{if(!ok)next()});
+  c.on('close',()=>{if(stop)return;if(ok)h.down();else next()})}
+ tryBroker();
+ return{send:(cid,d)=>{if(cl&&cl.connected)cl.publish(base+'/dn/'+cid,JSON.stringify(d))},isOpen:cid=>!!alive[cid]};
 }
 function clientNet(code,h){
  if(LOCAL){const cid='c'+Math.random().toString(36).slice(2);const ch=new BroadcastChannel(PREFIX+code);ch.onmessage=e=>{if(e.data.to===cid)h.msg(e.data.d)};setTimeout(h.open,0);return{send:d=>ch.postMessage({from:cid,to:'host',d})}}
- dropPeer();const peer=new Peer();curPeer=peer;let conn=null,ever=false,tries=0;
- function connect(){if(peer.destroyed)return;if(peer.disconnected){peer.reconnect();setTimeout(connect,1500);return}
-  const c=conn=peer.connect(PREFIX+code,{reliable:true});
-  c.on('open',()=>{ever=true;tries=0;h.open()});c.on('data',h.msg);
-  c.on('close',()=>{if(c!==conn||peer.destroyed)return;h.lost();setTimeout(connect,2000)});
-  setTimeout(()=>{if(c===conn&&!c.open&&!peer.destroyed)h.slow()},10000)}
- peer.on('open',connect);
- peer.on('error',e=>{if(peer.destroyed)return;
-  if(e.type==='peer-unavailable'){if(ever){h.lost();setTimeout(connect,3000)}else if(++tries<6){h.retry(tries);setTimeout(connect,2500)}else h.err(e)}
-  else h.err(e)});
- return{send:d=>{if(conn&&conn.open)conn.send(d)}};
+ dropPeer();const base=PREFIX+code,cid='c'+rid();let bi=0,round=0,cl=null,stop=false;
+ function tryBroker(){if(stop)return;if(bi>=BROKERS.length){bi=0;if(++round>=3){h.err({type:'peer-unavailable'});return}h.retry(round)}
+  const c=mqtt.connect(BROKERS[bi],{clientId:'ftc'+rid(),keepalive:20,connectTimeout:7000,reconnectPeriod:0,will:{topic:base+'/up',payload:JSON.stringify({from:cid,d:{t:'bye'}}),qos:0,retain:false}});
+  let found=false,done=false;curPeer=c;
+  const next=()=>{if(found||done||stop)return;done=true;try{c.options.will=null;c.end(true)}catch(e){}if(curPeer===c){bi++;tryBroker()}};
+  c.on('connect',()=>{if(stop)return;if(found){h.open();return}c.subscribe([base+'/host',base+'/dn/'+cid]);setTimeout(next,2600)});
+  c.on('message',(t,buf)=>{const p=buf.toString();
+   if(t===base+'/host'){if(p==='1'){if(!found){found=true;cl=c;c.options.reconnectPeriod=2000}h.open()}else if(found)h.lost();return}
+   if(t===base+'/dn/'+cid){let m;try{m=JSON.parse(p)}catch(e){return}h.msg(m)}});
+  c.on('error',()=>next());
+  c.on('close',()=>{if(stop)return;if(found)h.lost();else next()})}
+ tryBroker();
+ return{send:d=>{if(cl&&cl.connected)cl.publish(base+'/up',JSON.stringify({from:cid,d}))}};
 }
 
 /* ---------- 게임 로직 (방장 기기에서 실행) ---------- */
@@ -410,21 +428,21 @@ function randCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ';let s='';for(let i=0;i<4;
 function startHost(code,saved){me.role='host';me.code=code;status='방을 여는 중...';link={};
  G=saved||newGame(code);G.players.forEach(p=>{if(!p.bot)p.offAt=Date.now()});if(!G.opt)G.opt={events:false};if(G.deadline)arm(G.phase);if(!G.evs)G.evs=[];G.players.forEach(p=>p.online=false);
  let hp=P(me.pid);if(!hp){hp={id:me.pid,name:me.name,color:COLORS[0],money:0,hand:[],committed:[]};G.players.unshift(hp)}hp.online=true;
- clearTimeout(startHost.h);startHost.h=setTimeout(()=>{if(!V&&me.role==='host'){status='방을 열지 못했습니다. 앱 안의 미리보기 화면에서는 연결이 막힙니다. 파일을 내려받아 크롬·사파리 같은 브라우저에서 직접 열고, 인터넷 연결을 확인한 뒤 다시 만들어 주세요.';home()}},12000);
+ clearTimeout(startHost.h);startHost.h=setTimeout(()=>{if(!V&&me.role==='host'){status='방을 열지 못했습니다. 앱 안의 미리보기 화면에서는 연결이 막힙니다. 크롬·사파리 같은 브라우저에서 직접 열고, 인터넷 연결을 확인한 뒤 다시 만들어 주세요.';home()}},28000);
  net=hostNet(code,{open(){clearTimeout(startHost.h);status='';ls.set('ft_sess',{role:'host',code,name:me.name});drawChat();sync()},msg:hostMsg,
   down(){status='중계 서버와 연결이 끊겨 다시 연결하는 중입니다. 그동안 새로 들어올 수 없습니다.';V?render():home()},
   gone(cid){const pid=Object.keys(link).find(k=>link[k]===cid);if(pid){delete link[pid];const p=P(pid);if(p){p.online=false;p.offAt=Date.now()}if(G.phase==='lobby')G.players=G.players.filter(x=>x.id!==pid);sync()}},
   err(e){if(e.type==='unavailable-id'){if(saved){status='이 방 코드가 아직 사용 중입니다. 잠시 후 다시 시도하세요.';V=null;G=null;home()}else startHost(randCode())}else{status='방 연결 오류('+e.type+'). 인터넷 연결을 확인하고, 미리보기 화면이 아닌 브라우저에서 열었는지 확인하세요.';V?render():home()}}});
  chat=G.chat||[];V=null;home()}
 function leaveLocal(){dropPeer();net=null;G=null;V=null;me.role='';chat=[];unread=0;prevS=null;ls.set('ft_sess',null);modal=null;showModal();showChat();home()}
-function doLeave(){if(me.role==='host'){Object.keys(link).forEach(k=>net.send(link[k],{t:'closed'}));status='방을 닫았습니다.';setTimeout(leaveLocal,150)}else{if(net)net.send({t:'leave'});status='';setTimeout(leaveLocal,150)}}
+function doLeave(){if(me.role==='host'){Object.keys(link).forEach(k=>net.send(link[k],{t:'closed'}));if(curPeer&&curPeer.publish)try{curPeer.publish(PREFIX+me.code+'/host','',{retain:true})}catch(e){}status='방을 닫았습니다.';setTimeout(leaveLocal,400)}else{if(net)net.send({t:'leave'});status='';setTimeout(leaveLocal,400)}}
 function startClient(code){me.role='client';me.code=code;status='방에 연결하는 중...';V=null;home();
  net=clientNet(code,{open(){status='';ls.set('ft_sess',{role:'client',code,name:me.name});net.send({t:'hello',pid:me.pid,name:me.name})},
   msg(m){if(me.role!=='client')return;if(m.t==='closed'){status='방장이 방을 닫았습니다.';leaveLocal();return}
    if(m.t==='repid'){me.pid='p'+Math.random().toString(36).slice(2,10);ss.set('ft_pid_tab',me.pid);net.send({t:'hello',pid:me.pid,name:me.name});return}
    if(m.t==='chat')addChat(m.m);else if(m.t==='chatlog'){chat=Array.isArray(m.l)?m.l:[];drawChat()}else if(m.t==='state'){V=m.v;render()}else if(m.t==='err'){toast(m.m);if(!V){status=m.m;home()}}},
   lost(){status='연결이 끊겼습니다. 다시 연결하는 중...';V?render():home()},
-  retry(n){status='방을 찾는 중... ('+n+'/6)';home()},
+  retry(n){status='방을 찾는 중... ('+(n+1)+'/3)';home()},
   slow(){if(!V){status='방은 찾았지만 연결이 지연되고 있습니다. 와이파이와 휴대폰 데이터를 바꿔 가며 다시 시도해 보세요.';home()}},
   err(e){status=e.type==='peer-unavailable'?'방 '+code+'을(를) 찾을 수 없습니다. 방장 화면에 "방이 열려 있습니다"가 보이는지, 코드가 맞는지 확인하세요.':'연결 오류('+e.type+'). 인터넷 연결을 확인하고, 미리보기 화면이 아닌 브라우저에서 열었는지 확인하세요.';V?render():home()}})}
 
@@ -602,7 +620,7 @@ document.addEventListener('click',e=>{
   if(k==='help'){help=!help;ls.set('ft_help',help);return render()}
   if(k==='peek'){peek=!peek;return render()}
   if(k==='create'||k==='join'||k==='resume'){const s=ls.get('ft_sess');const nmv=(document.getElementById('nm').value||'').trim().slice(0,10);if(!nmv)return toast('이름을 입력하세요.');me.name=nmv;
-   if(!LOCAL&&typeof Peer==='undefined')return toast('통신 모듈을 불러오지 못했습니다. 인터넷 연결을 확인하세요.');
+   if(!LOCAL&&typeof mqtt==='undefined')return toast('통신 모듈을 불러오지 못했습니다. 인터넷 연결을 확인하세요.');
    if(k==='create')startHost(randCode());
    else if(k==='join'){const cd=(document.getElementById('cd').value||'').trim().toUpperCase();if(cd.length!==4)return toast('방 코드 4글자를 입력하세요.');startClient(cd)}
    else if(s.role==='host')startHost(s.code,ls.get('ft_g_'+s.code));else startClient(s.code);return}

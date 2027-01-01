@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{db}/documents {
     function own(uid) { return request.auth != null && request.auth.uid == uid; }
     function known(game) {
-      return game in ['food-truck', 'gang-of-dice', 'saboteur', 'fog-harbour-night', 'minivilles'];
+      return game.matches('^[a-z0-9-]{2,30}$');
     }
     // 명예의 전당 조건: 1등 10회 이상, 푸드트럭은 누적 1000원 이상도 인정
     function qual(game, d) { return d.w >= 10 || (game == 'food-truck' && d.m >= 1000); }
@@ -31,6 +31,19 @@ service cloud.firestore {
         && b.last != a.last
         && b.gt == request.time
         && request.time > a.gt + duration.value(60, 's');
+    }
+    // 별명과 프로필 사진: 누구나 한 사람씩 볼 수 있고, 본인만 고칠 수 있음
+    match /profiles/{uid} {
+      allow get: if true;
+      allow create, update: if own(uid)
+        && request.resource.data.keys().hasOnly(['nick','photo'])
+        && request.resource.data.keys().hasAll(['nick','photo'])
+        && request.resource.data.nick is string
+        && request.resource.data.nick.size() >= 1 && request.resource.data.nick.size() <= 20
+        && request.resource.data.photo is string && request.resource.data.photo.size() <= 40000
+        && (request.resource.data.photo == ''
+            || request.resource.data.photo[0:23] == 'data:image/jpeg;base64,');
+      allow delete: if own(uid);
     }
     match /users/{uid}/games/{game} {
       allow get: if own(uid);

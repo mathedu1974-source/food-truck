@@ -273,7 +273,7 @@ if(LOCAL){me.pid='p'+Math.random().toString(36).slice(2,10)}else ls.set('ft_pid'
 /* ---------- 통신 ---------- */
 /* 중계 서버(MQTT over WebSocket)를 거쳐 메시지를 주고받습니다. 기기끼리 직접 연결하지 않으므로 통신망 종류의 영향을 덜 받습니다.
    방장은 base/host 에 "열림" 표시를 남기고 base/up 을 듣습니다. 참가자는 base/dn/<자기 id> 를 듣습니다. */
-const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
+const BROKERS=['wss://mqtt.eclipseprojects.io/mqtt','wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
 let curPeer=null;function dropPeer(){if(curPeer){try{curPeer.end(true)}catch(e){}curPeer=null}}
 const rid=()=>Math.random().toString(36).slice(2,10);
 function hostNet(code,h){

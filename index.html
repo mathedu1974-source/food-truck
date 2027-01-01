@@ -114,6 +114,10 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 .hero svg{width:100%;height:100%;display:block}
 .fw{transform-box:fill-box;transform-origin:center;animation:fw 2.6s infinite}
 @keyframes fw{0%{transform:scale(.1);opacity:0}25%{opacity:1}70%{transform:scale(1);opacity:1}100%{transform:scale(1.15);opacity:0}}
+#myturn{position:fixed;inset:0;display:none;place-items:center;z-index:26;pointer-events:none;background:#0004}
+#myturn .gold{width:min(70vw,300px);aspect-ratio:3/4;border-radius:24px;display:grid;place-content:center;text-align:center;font-family:"Jua";font-size:min(15vw,64px);color:#6b4500;background:linear-gradient(135deg,#fff3b0 0%,#ffd54a 28%,#f5b301 52%,#ffe680 74%,#d99a00 100%);border:8px solid #fff8d6;box-shadow:0 0 0 4px #c98f00,0 18px 50px #000a,inset 0 0 40px #fff8;animation:gold 1.5s both}
+#myturn small{display:block;font-size:min(5vw,22px);letter-spacing:4px;color:#8a5a00}
+@keyframes gold{0%{transform:scale(.2) rotateY(180deg);opacity:0}22%{transform:scale(1.08) rotateY(0);opacity:1}30%{transform:scale(1)}80%{transform:scale(1);opacity:1}100%{transform:scale(1.25);opacity:0}}
 #count{position:fixed;inset:0;display:none;place-items:center;z-index:24;pointer-events:none}
 #count b{font-family:"Jua";font-weight:400;font-size:min(46vw,300px);line-height:1;color:var(--r);-webkit-text-stroke:6px #fff;text-shadow:0 8px 0 #0003;opacity:.88;animation:cnt 1s both}
 @keyframes cnt{0%{transform:scale(1.8);opacity:0}20%{transform:scale(1);opacity:.9}80%{opacity:.9}100%{transform:scale(.85);opacity:.25}}
@@ -139,6 +143,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 <div id="modal"></div>
 <div id="splash"></div>
 <div id="count"></div>
+<div id="myturn"><div class="gold"><small>MY TURN</small>나의 턴</div></div>
 <button id="chatBtn" aria-label="채팅 열기/닫기" title="눌러서 열고 닫기, 끌어서 위치 옮기기"><svg viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 011 1v10a1 1 0 01-1 1h-8l-5 4v-4H4a1 1 0 01-1-1V6a1 1 0 011-1z" fill="currentColor"/></svg><b id="chatN"></b></button>
 <div id="chatPanel"><header><span>채팅</span><button class="ghost sm" id="chatFold" type="button">접기</button></header><div id="chatList"></div><form id="chatForm"><input id="chatIn" maxlength="200" placeholder="메시지 입력" autocomplete="off"><button type="submit">전송</button></form></div>
 <div id="toast"></div>
@@ -234,7 +239,16 @@ const SFX={vroom(){tone(70,.55,{type:'sawtooth',to:180,vol:.07});noise(.5,{type:
 const BGM=[
  {n:'장터 산책',bpm:108,wave:'triangle',hat:0,chords:[[60,64,67],[57,60,64],[53,57,60],[55,59,62]],mel:[72,0,76,79,0,76,72,0,69,0,72,76,0,72,69,0,65,0,69,72,0,69,77,0,74,0,71,67,0,71,74,0]},
  {n:'밤거리',bpm:80,wave:'sine',hat:0,chords:[[57,60,64],[53,57,60],[48,52,55],[55,59,62]],mel:[0,69,0,72,76,0,72,0,0,65,0,69,72,0,69,0,0,64,0,67,72,0,67,0,0,67,0,71,74,0,71,0]},
- {n:'불꽃놀이',bpm:132,wave:'square',hat:1,chords:[[62,66,69],[59,62,66],[55,59,62],[57,61,64]],mel:[74,74,78,0,81,0,78,74,71,71,74,0,78,0,74,71,67,67,71,0,74,0,71,67,69,69,73,0,76,0,81,0]}];
+ {n:'불꽃놀이',bpm:132,wave:'square',hat:1,chords:[[62,66,69],[59,62,66],[55,59,62],[57,61,64]],mel:[74,74,78,0,81,0,78,74,71,71,74,0,78,0,74,71,67,67,71,0,74,0,71,67,69,69,73,0,76,0,81,0]},
+ {n:'아침 장사',bpm:100,wave:'triangle',hat:0,chords:[[60,64,67],[55,59,62],[57,60,64],[53,57,60]],pat:[0,-1,1,2,-1,1,0,-1]},
+ {n:'한강 바람',bpm:88,wave:'sine',hat:0,chords:[[53,57,60],[60,64,67],[62,65,69],[58,62,65]],pat:[2,-1,-1,1,0,-1,1,-1]},
+ {n:'야구장 응원',bpm:126,wave:'square',hat:1,chords:[[55,59,62],[60,64,67],[62,66,69],[55,59,62]],pat:[0,0,2,-1,1,1,2,-1]},
+ {n:'페스티벌 밤',bpm:118,wave:'sawtooth',hat:1,chords:[[57,60,64],[55,59,62],[53,57,60],[52,56,59]],pat:[0,2,-1,1,2,-1,0,3]},
+ {n:'느긋한 오후',bpm:76,wave:'triangle',hat:0,chords:[[58,62,65],[55,58,62],[51,55,58],[53,57,60]],pat:[-1,0,-1,2,-1,1,-1,-1]},
+ {n:'비 오는 날',bpm:72,wave:'sine',hat:0,chords:[[62,65,69],[58,62,65],[55,58,62],[57,61,64]],pat:[3,-1,2,-1,1,-1,0,-1]},
+ {n:'마감 세일',bpm:140,wave:'square',hat:1,chords:[[60,64,67],[65,69,72],[62,65,69],[67,71,74]],pat:[0,1,2,1,0,1,2,3]}];
+/* pat이 있는 곡은 화음 구성음으로 선율을 만듭니다: 0~2 = 화음의 음(한 옥타브 위), 3 = 밑음 두 옥타브 위, -1 = 쉼표 */
+BGM.forEach(T=>{if(!T.mel)T.mel=T.chords.flatMap(ch=>T.pat.map(k=>k<0?0:k===3?ch[0]+24:ch[k]+12))});
 let bgmI=ls.get('ft_bgm');if(!(Number.isInteger(bgmI)&&bgmI>=0&&bgmI<BGM.length))bgmI=-1;
 let bgmG=null,bgmTimer=null,bgmStep=0,bgmNext=0;
 const hz=m=>440*Math.pow(2,(m-69)/12);
@@ -245,7 +259,7 @@ function bgmStart(){bgmStop();if(bgmI<0)return;const a=actx();if(!a)return;bgmG=
  bgmTimer=setInterval(()=>{if(!bgmG)return;while(bgmNext<AC.currentTime+.35){const i=bgmStep%32,ch=T.chords[Math.floor(i/8)],t=bgmNext;
    if(i%8===0)ch.forEach(m=>bnote(m,t,sd*8,'sine',.035));
    if(i%8===0||i%8===4||(T.hat&&i%8===6))bnote(ch[0]-24,t,sd*1.6,'triangle',.11);
-   if(T.mel[i])bnote(T.mel[i],t,sd*.95,T.wave,T.wave==='square'?.03:.07);
+   if(T.mel[i])bnote(T.mel[i],t,sd*.95,T.wave,T.wave==='square'||T.wave==='sawtooth'?.03:.07);
    if(T.hat&&i%2===1){const n=Math.floor(AC.sampleRate*.03),b=AC.createBuffer(1,n,AC.sampleRate),c=b.getChannelData(0);for(let k=0;k<n;k++)c[k]=(Math.random()*2-1)*(1-k/n);const sr=AC.createBufferSource();sr.buffer=b;const f=AC.createBiquadFilter();f.type='highpass';f.frequency.value=6000;const g=AC.createGain();g.gain.value=.05;sr.connect(f);f.connect(g);g.connect(bgmG);sr.start(t)}
    bgmStep++;bgmNext+=sd}},100)}
 addEventListener('pointerdown',()=>{ac();if(bgmI>=0&&!bgmTimer)bgmStart()},{passive:true});
@@ -458,6 +472,7 @@ const TOUR=[
 function showModal(){const el=document.getElementById('modal');if(!modal){el.style.display='none';return}let h='';
  if(modal.k==='tour'){const s=TOUR[modal.i];h=`<div class="sub">규칙 익히기 ${modal.i+1} / ${TOUR.length}</div><h2 style="font-size:22px;margin-top:4px">${s[0]}</h2>${s[1]}<div class="row" style="justify-content:space-between;margin-top:14px"><button class="ghost" data-a="tourPrev" ${modal.i?'':'disabled'}>이전</button><button data-a="${modal.i<TOUR.length-1?'tourNext':'closeM'}">${modal.i<TOUR.length-1?'다음':'닫기'}</button></div>`}
  else if(modal.k==='leave'){const host=me.role==='host';h=`<h2 style="font-size:22px">${host?'방을 닫을까요?':'게임에서 나갈까요?'}</h2><p>${host?'방장이 나가면 방이 닫히고 모든 참가자의 게임이 끝납니다.':'나가면 남은 게임은 AI가 내 자리에서 대신 플레이합니다. 같은 기기에서 같은 방 코드로 다시 들어오면 자리를 되찾습니다.'}</p><div class="row"><button data-a="leaveOk" style="background:var(--r);box-shadow:0 3px 0 #b9432a">${host?'방 닫고 나가기':'나가기'}</button><button class="ghost" data-a="closeM">계속하기</button></div>`}
+ else if(modal.k==='bgm'){h=`<h2 style="font-size:22px">배경 음악 고르기</h2><p class="sub">누르면 바로 들립니다. 내 기기에만 적용됩니다.</p><div class="row">${[-1].concat(BGM.map((t,i)=>i)).map(i=>`<button class="${i===bgmI?'':'ghost'}" data-a="bgmSet" data-i="${i}">${i<0?'없음':(i+1)+'. '+BGM[i].n}</button>`).join('')}</div><div class="row" style="margin-top:14px"><button data-a="closeM">닫기</button></div>`}
  else if(modal.k==='end'){h=`<h2 style="font-size:22px">게임을 지금 끝낼까요?</h2><p>진행 중인 라운드는 정산하지 않고, 지금까지 번 돈에 남은 카드 금액을 더해 최종 순위를 냅니다. 되돌릴 수 없습니다.</p><div class="row"><button data-a="endOk" style="background:var(--r);box-shadow:0 3px 0 #b9432a">강제 종료</button><button class="ghost" data-a="closeM">계속하기</button></div>`}
  else if(modal.k==='ev'){const e=EVS[modal.e];h=`<div class="sub">행사 카드</div><h2 style="font-size:22px;margin-top:4px">${e.n}</h2><p><b>${e.d}</b></p><div class="ex">예: ${e.ex}</div><p class="sub">이 장소에만 적용되며, 같은 장소에 새 행사가 놓일 때까지 계속 유지됩니다. 정산 때 자동으로 계산됩니다.</p><button data-a="closeM">닫기</button>`}
  else{h=`<h2 style="font-size:22px">규칙 보기</h2><div class="ex">한 라운드: ① 배치(몰래 2대) → ② 주사위 → ③ 카드(골라 두고 차례로 1장씩) → ④ 정산(손님 ÷ 트럭 수, 나머지 버림)<br>계산 순서: 주사위 → 전단지 → 행사 → 소나기 → 나누기 → 단골손님·덤·단독 영업 (폭파된 장소는 모두 0원)<br>5라운드 후 남은 카드는 카드에 적힌 금액(1~4원)이 됩니다. 선 플레이어는 라운드마다 다음 사람으로 넘어갑니다.</div>
@@ -508,11 +523,13 @@ function fx(old){
   const dn=die.querySelector('.dn'),fin=g.innerHTML;g.textContent='?';dn.textContent='?';ve.classList.add('rolling');
   setTimeout(()=>{if(!die.isConnected)return;die.classList.remove('idle');die.classList.add('tumble');SFX.dice();const iv=setInterval(()=>dn.textContent=rnd(v.die),70);
    setTimeout(()=>{clearInterval(iv);if(!die.isConnected)return;dn.textContent=v.roll;die.classList.remove('tumble');die.classList.add('land');g.innerHTML=fin;ve.classList.remove('rolling')},1000)},reveal?1300+i*380:(splash?1000:100))});
+ const meP=V.players.find(x=>x.id===V.you),commitMine=meP?meP.commitN:0;
  if(prevS){const mineNow=V.phase==='act'&&V.turn>=0&&V.players[V.turn].id===V.you;
   if(prevS.phase!=='result'&&V.phase==='result')setTimeout(SFX.coin,350);
   else if(prevS.phase!=='end'&&V.phase==='end')SFX.win();
-  else if((mineNow&&(prevS.phase!=='act'||prevS.turn!==V.turn))||(V.phase==='place'&&prevS.phase!=='place'))setTimeout(SFX.turn,splash?1500:0)}
- prevS={phase:V.phase,round:V.round,turn:V.turn,rolls:V.venues.map(v=>v.roll)}}
+  else if(mineNow&&(prevS.phase!=='act'||prevS.turn!==V.turn)||prevS.commitMine!==undefined&&mineNow&&prevS.commitMine!==commitMine&&commitMine>0){clearTimeout(fx.t);fx.t=setTimeout(()=>{SFX.turn();const e=document.getElementById('myturn');e.style.display='none';void e.offsetWidth;e.style.display='grid';clearTimeout(fx.t2);fx.t2=setTimeout(()=>e.style.display='none',1500)},splash?1700:100)}
+  else if(V.phase==='place'&&prevS.phase!=='place')SFX.turn()}
+ prevS={phase:V.phase,round:V.round,turn:V.turn,commitMine,rolls:V.venues.map(v=>v.roll)}}
 function render(){showChat();if(!V){home();return}
  if(V.left!=null){if(!V._t)V._t=Date.now();V.dl=V._t+V.left}else V.dl=null;
  const old=snap();
@@ -624,7 +641,8 @@ document.addEventListener('click',e=>{
    if(k==='create')startHost(randCode());
    else if(k==='join'){const cd=(document.getElementById('cd').value||'').trim().toUpperCase();if(cd.length!==4)return toast('방 코드 4글자를 입력하세요.');startClient(cd)}
    else if(s.role==='host')startHost(s.code,ls.get('ft_g_'+s.code));else startClient(s.code);return}
-  if(k==='bgm'){bgmI=bgmI+1>=BGM.length?-1:bgmI+1;ls.set('ft_bgm',bgmI);bgmStart();return render()}
+  if(k==='bgm'){modal={k:'bgm'};return showModal()}
+  if(k==='bgmSet'){bgmI=+A.dataset.i;ls.set('ft_bgm',bgmI);bgmStart();showModal();return V?render():0}
   if(k==='snd'){sndOn=!sndOn;ls.set('ft_snd',sndOn);if(sndOn)SFX.turn();return render()}
   if(k==='start'||k==='next'||k==='force'||k==='again'||k==='opt'||k==='limit')act({t:k});
   else if(k==='placeReset'){ui.place=[null,null];render()}

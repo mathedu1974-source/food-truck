@@ -148,6 +148,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 <div id="chatPanel"><header><span>채팅</span><button class="ghost sm" id="chatFold" type="button">접기</button></header><div id="chatList"></div><form id="chatForm"><input id="chatIn" maxlength="200" placeholder="메시지 입력" autocomplete="off"><button type="submit">전송</button></form></div>
 <div id="toast"></div>
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
 "use strict";
 /* ---------- 상수 ---------- */
@@ -166,13 +167,15 @@ const CARDS={
  extra:{n:'덤',d:'장소 1곳 지정. 정산 때 그곳에 내 트럭이 있으면 나누고 남은 나머지를 내가 받습니다.',tip:'"지금 정산하면"에 나머지가 크게 표시된 장소에 씁니다.',need:['venue'],val:1,k:'#9b59c6',ic:`<circle cx="12" cy="12" r="8" ${S}/><path d="M12 8v8M8 12h8" ${S}/>`},
  solo:{n:'단독 영업',d:'장소 1곳 지정. 정산 때 그곳에 내 트럭만 있으면 3원을 더 받습니다.',tip:'차례가 늦을수록 안전합니다. 쓴 뒤에 누가 들어오면 무효입니다.',need:['venue'],val:1,k:'#3aa35d',ic:`<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.2 6-5.5-3-5.5 3 1.2-6L3.2 9.4l6.1-.8z" fill="currentColor"/>`}
 ,
+ promo:{n:'장소 홍보하기',d:'장소 1곳을 홍보합니다. 정산 때 그곳의 트럭 수에 따라 손님이 늘어납니다: 1대 +1, 2대 +4, 3대 +9, 4대 이상 +16.',tip:'트럭이 많이 모인 내 장소에 쓸수록 큽니다. 여러 장을 같은 곳에 쓰면 겹쳐서 더해집니다.',need:['venue'],val:2,k:'#c2571a',ic:`<path d="M4 10v4h3l6 4V6L7 10zM17 9a4 4 0 010 6M19.500 6.500a8 8 0 010 11" ${S}/>`},
+ mid:{n:'중간 정산하기',d:'장소 1곳을 골라 지금 상태로 바로 정산합니다. 그곳의 트럭은 모두 돈을 받고 차고로 돌아갑니다.',tip:'내 몫이 클 때 다른 사람이 방해하기 전에 확정합니다. 그 장소는 라운드 끝에 남은 트럭으로 한 번 더 정산됩니다.',need:['venue'],val:1,k:'#1f7a8c',ic:`<circle cx="12" cy="12" r="8" ${S}/><path d="M12 7v5l3 3" ${S}/>`},
  bomb:{n:'장소 폭파',d:'장소 1곳을 폭파합니다. 이번 라운드가 끝날 때까지 그 장소의 정산 총액은 0원입니다.',tip:'내 트럭이 없는 큰 장소에 씁니다. 폭파된 곳의 트럭은 카드로 옮겨 나올 수 있고, 다른 트럭이 옮겨 들어갈 수도 있습니다.',need:['venue'],val:2,k:'#3b3b46',ic:`<circle cx="11" cy="14" r="7" fill="currentColor"/><path d="M15 9l3-3M18 3v3M21 6h-3" ${S}/>`},
  tbomb:{n:'트럭 폭파',d:'다른 사람의 트럭 1대를 이번 라운드에서 없앱니다. 그 트럭은 정산을 받지 못합니다.',tip:'내 트럭과 같은 장소에 있는 경쟁 트럭을 없애면 내 몫이 커집니다.',need:['other'],val:2,k:'#b03a2e',ic:`<path d="M5 5l14 14M19 5L5 19" ${S}/>`},
  steal:{n:'트럭 사보타지',d:'다른 사람의 트럭 1대를 이번 라운드 동안 내 트럭으로 바꿉니다.',tip:'가장 돈을 많이 받을 트럭을 가져옵니다. 단골손님이 붙어 있으면 함께 넘어옵니다.',need:['other'],val:4,k:'#7d3c98',ic:`<path d="M4 8h13l-3-3M20 16H7l3 3" ${S}/>`}
 };
 const ALL=Object.keys(CARDS);
-/* 1인당 15장. 장수는 카드별 기댓값(모의실험)에 반비례하도록 정했습니다. */
-const COUNT={reroll:2,move:1,push:1,flyer:2,rain:2,regular:2,extra:1,solo:1,bomb:1,tbomb:1,steal:1};
+/* 1인당 17장. 장수는 카드별 기댓값(모의실험)에 반비례하도록 정했습니다. */
+const COUNT={reroll:2,move:1,push:1,flyer:2,rain:2,regular:2,extra:1,solo:1,promo:1,mid:1,bomb:1,tbomb:1,steal:1};
 const DECK=ALL.flatMap(c=>Array(COUNT[c]).fill(c));
 const EVS={
  bonus:{n:'축제 분위기',d:'이 장소의 손님 +4명',ex:'주사위 5 → 손님 9명. 트럭 2대면 9 ÷ 2 = 4원씩, 나머지 1.'},
@@ -188,10 +191,11 @@ const rnd=n=>1+Math.floor(Math.random()*n);
 const regB=t=>2*(+t.regular||0);
 /* 이 카드를 쓸 대상이 하나라도 있는가 (없을 때만 버릴 수 있음) */
 function hasTarget(card,pid,venues,trucks){const own=trucks.some(t=>t.owner===pid),oth=trucks.some(t=>t.owner!==pid);
- switch(card){case'move':return own&&venues.length>1;case'regular':return own;case'push':return oth&&venues.length>1;case'tbomb':case'steal':return oth;case'bomb':return venues.some(v=>!v.closed);default:return true}}
+ switch(card){case'move':return own&&venues.length>1;case'regular':return own;case'push':return oth&&venues.length>1;case'tbomb':case'steal':return oth;case'bomb':return venues.some(v=>!v.closed);case'mid':return venues.some((v,i)=>!v.closed&&trucks.some(t=>t.venue===i));default:return true}}
 const ls={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 function calcVenue(v,n){if(v.roll==null)return null;if(v.closed)return{t:0,n,steps:'폭파됨 = 0원',share:0,rem:0,fee:false,up:false,per:0,lone:0,closed:true};let t=v.roll;const s=['주사위 '+v.roll];
  if(v.flyer){t+=3*v.flyer;s.push('전단지 +'+3*v.flyer)}
+ if(v.promo){const b=[0,1,4,9,16][Math.min(n,4)]*v.promo;if(b){t+=b;s.push('홍보 +'+b)}}
  if(v.ev==='bonus'){t+=4;s.push('축제 분위기 +4')}
  if(v.ev==='quiet'){t=Math.max(0,t-3);s.push('한산한 날 -3')}
  if(v.ev==='crowd'&&n>=3){t*=2;s.push('북적북적 x2')}
@@ -274,19 +278,19 @@ if(LOCAL){me.pid='p'+Math.random().toString(36).slice(2,10)}else ls.set('ft_pid'
 /* 중계 서버(MQTT over WebSocket)를 거쳐 메시지를 주고받습니다. 기기끼리 직접 연결하지 않으므로 통신망 종류의 영향을 덜 받습니다.
    방장은 base/host 에 "열림" 표시를 남기고 base/up 을 듣습니다. 참가자는 base/dn/<자기 id> 를 듣습니다. */
 const BROKERS=['wss://mqtt.eclipseprojects.io/mqtt','wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081/mqtt'];
-let curPeer=null;function dropPeer(){if(curPeer){try{curPeer.end(true)}catch(e){}curPeer=null}}
+let curPeer=null,peers=[];function track(x){peers.push(x);return x}
+function dropPeer(){peers.forEach(x=>{try{x.end?x.end(true):x.destroy()}catch(e){}});peers=[];curPeer=null}
 const rid=()=>Math.random().toString(36).slice(2,10);
-function hostNet(code,h){
- if(LOCAL){const ch=new BroadcastChannel(PREFIX+code);ch.onmessage=e=>{const m=e.data;if(m.to==='host')h.msg(m.from,m.d)};setTimeout(h.open,0);return{send:(cid,d)=>ch.postMessage({to:cid,d}),isOpen:()=>false}}
- dropPeer();const base=PREFIX+code,alive={},diag=[];let bi=0,cl=null,stop=false;
+function hostMqtt(code,h){
+ const base=PREFIX+code,alive={},diag=[];let bi=0,cl=null,stop=false,cur=null;
  function tryBroker(){if(stop)return;if(bi>=BROKERS.length){h.err({type:'network',detail:diag.join(' / ')});return}
-  const c=mqtt.connect(BROKERS[bi],{clientId:'fth'+rid(),keepalive:20,connectTimeout:7000,reconnectPeriod:0,will:{topic:base+'/host',payload:'0',retain:true,qos:0}});
-  let ok=false,taken=false,checking=true;curPeer=c;
-  const next=why=>{if(ok||stop)return;diag.push((bi+1)+':'+why);try{c.end(true)}catch(e){}if(curPeer===c){bi++;tryBroker()}};
+  const c=mqtt.connect(BROKERS[bi],{clientId:'fth'+rid(),keepalive:20,connectTimeout:7000,reconnectPeriod:0,will:{topic:base+'/host',payload:'0',retain:true,qos:0}});track(c);
+  let ok=false,taken=false,checking=true,dead=false;cur=c;curPeer=c;
+  const next=why=>{if(ok||stop||dead)return;dead=true;diag.push((bi+1)+':'+why);try{c.end(true)}catch(e){}if(cur===c){bi++;tryBroker()}};
   c.on('connect',()=>{if(stop)return;
    if(ok){c.publish(base+'/host','1',{retain:true});h.open();return}
    c.subscribe(base+'/host');
-   setTimeout(()=>{if(stop||curPeer!==c)return;checking=false;if(taken){stop=true;try{c.options.will=null;c.end(true)}catch(e){}h.err({type:'unavailable-id'});return}
+   setTimeout(()=>{if(stop||cur!==c)return;checking=false;if(taken){stop=true;try{c.options.will=null;c.end(true)}catch(e){}h.err({type:'unavailable-id'});return}
     ok=true;cl=c;c.options.reconnectPeriod=2000;c.unsubscribe(base+'/host');c.subscribe(base+'/up');c.publish(base+'/host','1',{retain:true});h.open()},1300)});
   c.on('message',(t,buf)=>{const p=buf.toString();
    if(t===base+'/host'){if(checking&&p==='1')taken=true;return}
@@ -297,23 +301,60 @@ function hostNet(code,h){
  tryBroker();
  return{send:(cid,d)=>{if(cl&&cl.connected)cl.publish(base+'/dn/'+cid,JSON.stringify(d))},isOpen:cid=>!!alive[cid]};
 }
-function clientNet(code,h){
- if(LOCAL){const cid='c'+Math.random().toString(36).slice(2);const ch=new BroadcastChannel(PREFIX+code);ch.onmessage=e=>{if(e.data.to===cid)h.msg(e.data.d)};setTimeout(h.open,0);return{send:d=>ch.postMessage({from:cid,to:'host',d})}}
- dropPeer();const base=PREFIX+code,cid='c'+rid();let bi=0,round=0,cl=null,stop=false;
- function tryBroker(){if(stop)return;if(bi>=BROKERS.length){bi=0;if(++round>=3){h.err({type:'peer-unavailable'});return}h.retry(round)}
-  const c=mqtt.connect(BROKERS[bi],{clientId:'ftc'+rid(),keepalive:20,connectTimeout:7000,reconnectPeriod:0,will:{topic:base+'/up',payload:JSON.stringify({from:cid,d:{t:'bye'}}),qos:0,retain:false}});
-  let found=false,done=false;curPeer=c;
-  const next=()=>{if(found||done||stop)return;done=true;try{c.options.will=null;c.end(true)}catch(e){}if(curPeer===c){bi++;tryBroker()}};
-  c.on('connect',()=>{if(stop)return;if(found){h.open();return}c.subscribe([base+'/host',base+'/dn/'+cid]);setTimeout(next,2600)});
+function clientMqtt(code,h){
+ /* 모든 중계 서버를 동시에 두드려서, 방장의 "열림" 표시가 가장 먼저 보이는 곳으로 들어갑니다. 6.5초 안에 없으면 포기합니다. */
+ const base=PREFIX+code,cid='c'+rid();let cl=null,over=false;const all=[];
+ BROKERS.forEach(url=>{let c;try{c=mqtt.connect(url,{clientId:'ftc'+rid(),keepalive:20,connectTimeout:6000,reconnectPeriod:0,will:{topic:base+'/up',payload:JSON.stringify({from:cid,d:{t:'bye'}}),qos:0,retain:false}})}catch(e){return}
+  track(c);all.push(c);
+  c.on('connect',()=>{if(cl===c){h.open();return}if(cl||over){try{c.options.will=null;c.end(true)}catch(e){}return}c.subscribe([base+'/host',base+'/dn/'+cid])});
   c.on('message',(t,buf)=>{const p=buf.toString();
-   if(t===base+'/host'){if(p==='1'){if(!found){found=true;cl=c;c.options.reconnectPeriod=2000}h.open()}else if(found)h.lost();return}
-   if(t===base+'/dn/'+cid){let m;try{m=JSON.parse(p)}catch(e){return}h.msg(m)}});
-  c.on('error',()=>next());
-  c.on('close',()=>{if(stop)return;if(found)h.lost();else next()})}
- tryBroker();
+   if(t===base+'/host'){if(p==='1'){if(!cl&&!over){cl=c;c.options.reconnectPeriod=2000;all.forEach(x=>{if(x!==c)try{x.options.will=null;x.end(true)}catch(e){}})}if(cl===c)h.open()}else if(cl===c)h.lost();return}
+   if(cl===c&&t===base+'/dn/'+cid){let m;try{m=JSON.parse(p)}catch(e){return}h.msg(m)}});
+  c.on('error',()=>{});
+  c.on('close',()=>{if(cl===c)h.lost()})});
+ setTimeout(()=>{if(cl||over)return;over=true;all.forEach(x=>{try{x.options.will=null;x.end(true)}catch(e){}});h.err({type:'peer-unavailable'})},all.length?6500:0);
  return{send:d=>{if(cl&&cl.connected)cl.publish(base+'/up',JSON.stringify({from:cid,d}))}};
 }
+function hostPeer(code,h){
+ const peer=new Peer(PREFIX+code),conns={};track(peer);
+ peer.on('open',h.open);
+ peer.on('connection',c=>{const cid=c.peer;conns[cid]=c;c.on('data',d=>h.msg(cid,d));c.on('close',()=>{if(conns[cid]===c){delete conns[cid];h.gone(cid)}})});
+ peer.on('disconnected',()=>{if(peer.destroyed)return;h.down();setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},1500)});
+ peer.on('error',e=>{if(!peer.destroyed)h.err(e)});
+ return{send:(cid,d)=>{const c=conns[cid];if(c&&c.open)c.send(d)},isOpen:cid=>!!(conns[cid]&&conns[cid].open)};
+}
+function clientPeer(code,h){
+ const peer=new Peer();track(peer);let conn=null,ever=false,tries=0;
+ function connect(){if(peer.destroyed)return;if(peer.disconnected){peer.reconnect();setTimeout(connect,1500);return}
+  const c=conn=peer.connect(PREFIX+code,{reliable:true});
+  c.on('open',()=>{ever=true;tries=0;h.open()});c.on('data',h.msg);
+  c.on('close',()=>{if(c!==conn||peer.destroyed)return;h.lost();setTimeout(connect,2000)});
+  setTimeout(()=>{if(c===conn&&!c.open&&!peer.destroyed)h.slow()},10000)}
+ peer.on('open',connect);
+ peer.on('error',e=>{if(peer.destroyed)return;
+  if(e.type==='peer-unavailable'){if(ever){h.lost();setTimeout(connect,3000)}else if(++tries<6){h.retry(tries);setTimeout(connect,2500)}else h.err(e)}
+  else h.err(e)});
+ return{send:d=>{if(conn&&conn.open)conn.send(d)}};
+}
 
+/* 두 가지 길을 함께 씁니다: ① 중계 서버(MQTT) ② 기기 간 직접 연결(PeerJS). 방장은 둘 다 열어 두고, 참가자는 ①을 먼저 찾고 없으면 ②로 들어옵니다. */
+function hostNet(code,h){
+ if(LOCAL){const ch=new BroadcastChannel(PREFIX+code);ch.onmessage=e=>{const m=e.data;if(m.to==='host')h.msg(m.from,m.d)};setTimeout(h.open,0);return{send:(cid,d)=>ch.postMessage({to:cid,d}),isOpen:()=>false}}
+ dropPeer();let opened=false,stop=false;const st={m:0,p:0},det=[];
+ const wrap=k=>({open(){st[k]=1;if(stop)return;opened=true;h.open()},msg:(cid,d)=>{if(!stop)h.msg(k+cid,d)},gone:cid=>{if(!stop)h.gone(k+cid)},
+  down(){st[k]=0;if(!stop&&!st.m&&!st.p)h.down()},
+  err(e){if(stop)return;if(e.type==='unavailable-id'){stop=true;h.err(e);return}st[k]=-1;det.push(k+':'+e.type+(e.detail?'('+e.detail+')':''));if(st.m===-1&&st.p===-1&&!opened)h.err({type:'network',detail:det.join(' ')})}});
+ const M=typeof mqtt!=='undefined'?hostMqtt(code,wrap('m')):(wrap('m').err({type:'no-lib'}),null),Pn=typeof Peer!=='undefined'?hostPeer(code,wrap('p')):(wrap('p').err({type:'no-lib'}),null);
+ const pick=cid=>cid[0]==='m'?M:Pn;
+ return{send:(cid,d)=>{const x=pick(cid);if(x)x.send(cid.slice(1),d)},isOpen:cid=>{const x=pick(cid);return!!(x&&x.isOpen(cid.slice(1)))}};
+}
+function clientNet(code,h){
+ if(LOCAL){const cid='c'+Math.random().toString(36).slice(2);const ch=new BroadcastChannel(PREFIX+code);ch.onmessage=e=>{if(e.data.to===cid)h.msg(e.data.d)};setTimeout(h.open,0);return{send:d=>ch.postMessage({from:cid,to:'host',d})}}
+ dropPeer();let impl=null;
+ const viaPeer=()=>{if(typeof Peer==='undefined'){h.err({type:'peer-unavailable'});return}impl=clientPeer(code,h)};
+ if(typeof mqtt==='undefined')viaPeer();else impl=clientMqtt(code,Object.assign({},h,{err(){h.retry(0);viaPeer()}}));
+ return{send:d=>{if(impl)impl.send(d)}};
+}
 /* ---------- 게임 로직 (방장 기기에서 실행) ---------- */
 const P=id=>G.players.find(p=>p.id===id);
 const log=s=>{G.log.push(s);if(G.log.length>60)G.log.shift()};
@@ -324,7 +365,7 @@ function arm(kind){if(G.opt&&G.opt.timer===false||!TL[kind]){G.deadline=null;G.d
 function setup(){const n=G.players.length;G.dice=DICE[n];G.evs=G.dice.map(()=>null);G.newEv=null;G.players.forEach(p=>{p.money=0;p.hand=DECK.slice();p.bonus=0});G.round=1;G.start=rnd(n)-1;G.final=null;G.log=[];beginRound()}
 function beginRound(){G.newEv=null;
  if(G.opt&&G.opt.events){const i=rnd(G.dice.length)-1;let k;do{k=EVK[rnd(EVK.length)-1]}while(k===G.evs[i]);G.evs[i]=k;G.newEv={i,k}}
- G.venues=G.dice.map((d,i)=>({die:d,roll:null,flyer:0,rain:0,closed:false,extraTo:null,solo:[],ev:(G.evs||[])[i]||null}));G.trucks=[];G.players.forEach(p=>{p.placed=null;p.picked=false;p.committed=[]});G.phase='place';G.settle=null;G.turn=-1;
+ G.venues=G.dice.map((d,i)=>({die:d,roll:null,flyer:0,rain:0,promo:0,closed:false,extraTo:null,solo:[],ev:(G.evs||[])[i]||null}));G.trucks=[];G.midRows=[];G.midGain={};G.players.forEach(p=>{p.placed=null;p.picked=false;p.committed=[]});G.phase='place';G.settle=null;G.turn=-1;
  arm('place');log(G.round+'라운드 시작. 선 플레이어: '+G.players[G.start].name);if(G.newEv)log('새 행사: '+VNAME[G.dice[G.newEv.i]]+' - '+EVS[G.newEv.k].n)}
 function checkPlace(){if(!G.players.every(p=>p.placed))return;
  G.players.forEach(p=>p.placed.forEach((v,i)=>G.trucks.push({id:p.id+'-'+i,owner:p.id,venue:v,regular:false})));
@@ -343,20 +384,25 @@ function doCard(p,a){const v=G.venues[a.venue],tr=G.trucks.find(t=>t.id===a.truc
  case'regular':if(!tr||tr.owner!==p.id)return{e:'내 트럭을 고르세요.'};tr.regular=(+tr.regular||0)+1;w=VNAME[G.venues[tr.venue].die];log(p.name+': '+N+' → '+w+'의 내 트럭 +2원');break;
  case'extra':if(!v)return{e:'장소를 고르세요.'};v.extraTo=p.id;w=VNAME[v.die];log(p.name+': '+N+' → '+w);break;
  case'solo':if(!v)return{e:'장소를 고르세요.'};if(!v.solo.includes(p.id))v.solo.push(p.id);w=VNAME[v.die];log(p.name+': '+N+' → '+w);break;
+ case'promo':if(!v)return{e:'장소를 고르세요.'};v.promo=(v.promo||0)+1;w=VNAME[v.die];log(p.name+': '+N+' → '+w);break;
+ case'mid':{if(!v)return{e:'장소를 고르세요.'};if(v.closed)return{e:'폭파된 장소는 정산할 수 없습니다.'};if(!G.trucks.some(t=>t.venue===a.venue))return{e:'트럭이 있는 장소를 고르세요.'};
+  const g={};G.players.forEach(q=>g[q.id]=0);const row=settleVenue(a.venue,g);row.mid=true;G.midRows.push(row);G.players.forEach(q=>{q.money+=g[q.id];G.midGain[q.id]=(G.midGain[q.id]||0)+g[q.id]});
+  G.trucks=G.trucks.filter(t=>t.venue!==a.venue);w=VNAME[v.die];log(p.name+': '+N+' → '+w+' ('+G.players.filter(q=>g[q.id]).map(q=>q.name+' +'+g[q.id]).join(', ')+')');break}
  case'bomb':if(!v)return{e:'장소를 고르세요.'};if(v.closed)return{e:'이미 폭파된 장소입니다.'};v.closed=true;w=VNAME[v.die];log(p.name+': '+N+' → '+w+' 정산 0원');break;
  case'tbomb':if(!tr||tr.owner===p.id)return{e:'다른 사람의 트럭을 고르세요.'};w=P(tr.owner).name+'의 트럭 ('+VNAME[G.venues[tr.venue].die]+')';G.trucks.splice(G.trucks.indexOf(tr),1);log(p.name+': '+N+' → '+w);break;
  case'steal':if(!tr||tr.owner===p.id)return{e:'다른 사람의 트럭을 고르세요.'};w=P(tr.owner).name+'의 트럭 ('+VNAME[G.venues[tr.venue].die]+')';log(p.name+': '+N+' → '+w+'을 가져감');tr.owner=p.id;break;
  default:return{e:'알 수 없는 카드입니다.'}}
  return{w}}
-function settle(){const gain={};G.players.forEach(p=>gain[p.id]=0);const rows=[];
- G.venues.forEach((v,i)=>{const ts=G.trucks.filter(t=>t.venue===i),n=ts.length,c=calcVenue(v,n),notes=[];
-  if(c.closed){if(n)notes.push('폭파된 장소: 아무도 돈을 받지 못함')}
-  else if(n){ts.forEach(t=>{gain[t.owner]+=c.per+c.lone+regB(t);if(t.regular)notes.push(P(t.owner).name+' 단골손님 +'+regB(t))});
-   if(c.up)notes.push('인심 좋은 날: 몫 올림');if(c.fee)notes.push('자리세: 트럭당 -1');if(c.lone)notes.push(P(ts[0].owner).name+' 숨은 맛집 +4');
-   if(c.rem&&v.extraTo&&ts.some(t=>t.owner===v.extraTo)){gain[v.extraTo]+=c.rem;notes.push(P(v.extraTo).name+' 덤 +'+c.rem)}
-   v.solo.forEach(id=>{if(ts.every(t=>t.owner===id)){gain[id]+=3;notes.push(P(id).name+' 단독 영업 +3')}})}
-  rows.push({i,total:c.t,n,share:c.per,rem:c.rem,steps:c.steps,notes})});
- G.players.forEach(p=>p.money+=gain[p.id]);G.settle={rows,gain};G.phase='result';G.turn=-1;arm('result');
+function settleVenue(i,gain){const v=G.venues[i],ts=G.trucks.filter(t=>t.venue===i),n=ts.length,c=calcVenue(v,n),notes=[];
+ if(c.closed){if(n)notes.push('폭파된 장소: 아무도 돈을 받지 못함')}
+ else if(n){ts.forEach(t=>{gain[t.owner]+=c.per+c.lone+regB(t);if(t.regular)notes.push(P(t.owner).name+' 단골손님 +'+regB(t))});
+  if(c.up)notes.push('인심 좋은 날: 몫 올림');if(c.fee)notes.push('자리세: 트럭당 -1');if(c.lone)notes.push(P(ts[0].owner).name+' 숨은 맛집 +4');
+  if(c.rem&&v.extraTo&&ts.some(t=>t.owner===v.extraTo)){gain[v.extraTo]+=c.rem;notes.push(P(v.extraTo).name+' 덤 +'+c.rem)}
+  v.solo.forEach(id=>{if(ts.every(t=>t.owner===id)){gain[id]+=3;notes.push(P(id).name+' 단독 영업 +3')}})}
+ return{i,total:c.t,n,share:c.per,rem:c.rem,steps:c.steps,notes}}
+function settle(){const gain={};G.players.forEach(p=>gain[p.id]=0);const rows=(G.midRows||[]).slice();
+ G.venues.forEach((v,i)=>rows.push(settleVenue(i,gain)));
+ G.players.forEach(p=>{p.money+=gain[p.id];gain[p.id]+=(G.midGain&&G.midGain[p.id])||0});G.settle={rows,gain};G.phase='result';G.turn=-1;arm('result');
  log(G.round+'라운드 정산: '+G.players.map(p=>p.name+' +'+gain[p.id]).join(', '))}
 function finish(forced){G.players.forEach(p=>{p.bonus=p.hand.concat(p.committed||[]).reduce((s,c)=>s+CARDS[c].val,0);p.money+=p.bonus});G.final=G.players.slice().sort((a,b)=>b.money-a.money).map(p=>p.id);G.forced=forced?G.round:0;G.deadline=null;G.turn=-1;G.phase='end'}
 function nextRound(){if(G.round>=ROUNDS){finish(false);return}
@@ -382,6 +428,8 @@ function bestUse(p,card){const base=score(p.id,G.venues,G.trucks);let best={g:-1
   else if(card==='flyer'){vs[i].flyer++;tryA({venue:i},vs,G.trucks)}
   else if(card==='rain'){vs[i].rain++;tryA({venue:i},vs,G.trucks)}
   else if(card==='extra'){vs[i].extraTo=p.id;tryA({venue:i},vs,G.trucks)}
+  else if(card==='promo'){vs[i].promo=(vs[i].promo||0)+1;tryA({venue:i},vs,G.trucks)}
+  else if(card==='mid'){if(!v.closed&&G.trucks.some(t=>t.venue===i)){const inc=incomes([v],G.trucks.filter(t=>t.venue===i).map(t=>Object.assign({},t,{venue:0})));const g=.1*inc[p.id]+.01;if(g>best.g)best={g,a:{venue:i}}}}
   else if(card==='bomb'){if(!v.closed){vs[i].closed=true;tryA({venue:i},vs,G.trucks)}}
   else if(card==='solo'){if(!vs[i].solo.includes(p.id))vs[i].solo.push(p.id);tryA({venue:i},vs,G.trucks)}});
  if(card==='tbomb'||card==='steal')G.trucks.forEach((t,k)=>{if(t.owner===p.id)return;const ts=T2();if(card==='tbomb')ts.splice(k,1);else ts[k].owner=p.id;tryA({truck:t.id},G.venues,ts)});
@@ -449,23 +497,23 @@ function startHost(code,saved){me.role='host';me.code=code;status='방을 여는
   err(e){if(e.type==='unavailable-id'){if(saved){status='이 방 코드가 아직 사용 중입니다. 잠시 후 다시 시도하세요.';V=null;G=null;home()}else startHost(randCode())}else{status='방 연결 오류('+e.type+'). 인터넷 연결을 확인하고, 미리보기 화면이 아닌 브라우저에서 열었는지 확인하세요.'+(e.detail?' ['+e.detail+']':'');V?render():home()}}});
  chat=G.chat||[];V=null;home()}
 function leaveLocal(){dropPeer();net=null;G=null;V=null;me.role='';chat=[];unread=0;prevS=null;ls.set('ft_sess',null);modal=null;showModal();showChat();home()}
-function doLeave(){if(me.role==='host'){Object.keys(link).forEach(k=>net.send(link[k],{t:'closed'}));if(curPeer&&curPeer.publish)try{curPeer.publish(PREFIX+me.code+'/host','0',{retain:true})}catch(e){}status='방을 닫았습니다.';setTimeout(leaveLocal,400)}else{if(net)net.send({t:'leave'});status='';setTimeout(leaveLocal,400)}}
+function doLeave(){if(me.role==='host'){Object.keys(link).forEach(k=>net.send(link[k],{t:'closed'}));peers.forEach(x=>{if(x.publish)try{x.publish(PREFIX+me.code+'/host','0',{retain:true})}catch(e){}});status='방을 닫았습니다.';setTimeout(leaveLocal,400)}else{if(net)net.send({t:'leave'});status='';setTimeout(leaveLocal,400)}}
 function startClient(code){me.role='client';me.code=code;status='방에 연결하는 중...';V=null;home();
  net=clientNet(code,{open(){status='';ls.set('ft_sess',{role:'client',code,name:me.name});net.send({t:'hello',pid:me.pid,name:me.name})},
   msg(m){if(me.role!=='client')return;if(m.t==='closed'){status='방장이 방을 닫았습니다.';leaveLocal();return}
    if(m.t==='repid'){me.pid='p'+Math.random().toString(36).slice(2,10);ss.set('ft_pid_tab',me.pid);net.send({t:'hello',pid:me.pid,name:me.name});return}
    if(m.t==='chat')addChat(m.m);else if(m.t==='chatlog'){chat=Array.isArray(m.l)?m.l:[];drawChat()}else if(m.t==='state'){V=m.v;render()}else if(m.t==='err'){toast(m.m);if(!V){status=m.m;home()}}},
-  lost(){status='연결이 끊겼습니다. 다시 연결하는 중...';V?render():home()},
-  retry(n){status='방을 찾는 중... ('+(n+1)+'/3)';home()},
-  slow(){if(!V){status='방은 찾았지만 연결이 지연되고 있습니다. 와이파이와 휴대폰 데이터를 바꿔 가며 다시 시도해 보세요.';home()}},
-  err(e){status=e.type==='peer-unavailable'?'방 '+code+'을(를) 찾을 수 없습니다. 방장 화면에 "방이 열려 있습니다"가 보이는지, 코드가 맞는지 확인하세요.':'연결 오류('+e.type+'). 인터넷 연결을 확인하고, 미리보기 화면이 아닌 브라우저에서 열었는지 확인하세요.';V?render():home()}})}
+  lost(){if(me.role!=='client')return;status='연결이 끊겼습니다. 다시 연결하는 중...';V?render():home()},
+  retry(n){if(me.role!=='client')return;status='방을 찾는 중... ('+(n+1)+'/7)';home()},
+  slow(){if(me.role==='client'&&!V){status='방은 찾았지만 연결이 지연되고 있습니다. 와이파이와 휴대폰 데이터를 바꿔 가며 다시 시도해 보세요.';home()}},
+  err(e){if(me.role!=='client')return;status=e.type==='peer-unavailable'?'방 '+code+'을(를) 찾을 수 없습니다. 방장 화면에 "방이 열려 있습니다"가 보이는지, 코드가 맞는지 확인하세요.':'연결 오류('+e.type+'). 인터넷 연결을 확인하고, 미리보기 화면이 아닌 브라우저에서 열었는지 확인하세요.';V?render():home()}})}
 
 /* ---------- 규칙 익히기 ---------- */
 const TOUR=[
  ['목표','<p>5라운드 동안 <b>돈을 가장 많이 버는 사람</b>이 이깁니다.</p><p>돈은 손님에게서 나오고, 손님은 같은 장소에 있는 트럭끼리 똑같이 나눠 갖습니다. 그래서 "어디가 붐빌까"를 읽는 게임입니다.</p><div class="ex">한 라운드의 순서<br>① 배치 → ② 주사위 → ③ 카드 → ④ 정산</div>'],
  ['① 배치: 몰래, 동시에','<p>모두가 동시에 트럭 2대를 차고에서 장소로 보냅니다. 서로의 선택은 전원이 확정할 때까지 보이지 않습니다.</p><p>2대를 한 장소에 몰아도 되고 나눠도 됩니다.</p><div class="ex">이 시점에는 손님 수를 모릅니다. 장소마다 주사위 크기만 다릅니다.<br>불꽃 축제는 1~20명, 대학가는 1~6명.</div>'],
  ['② 주사위와 나누기','<p>배치가 공개되면 장소마다 주사위를 굴려 손님 수를 정합니다. 손님 수를 그 장소의 <b>트럭 수</b>로 나눈 몫이 트럭 1대의 수입입니다. 나머지는 버립니다.</p><div class="ex">불꽃 축제: 손님 14명, 트럭 3대 → 14 ÷ 3 = <b>4원씩</b>, 나머지 2 버림<br>대학가: 손님 5명, 트럭 1대 → <b>5원</b></div><p>큰 장소가 항상 이득은 아닙니다. 사람이 아니라 트럭 수로 나누므로, 내 트럭 2대가 한 곳에 있으면 몫을 두 번 받습니다.</p>'],
- ['③ 카드: 골라 두고, 차례로','<p>카드는 1인당 15장(11종)이 전부이고 <b>다시 채워지지 않습니다.</b> 강한 카드일수록 장수가 적습니다.</p><p>주사위 결과를 본 뒤, 이번 라운드에 쓸 카드를 손에서 골라 초록 매트에 올립니다. 그다음 선 플레이어부터 한 장씩 차례로 사용합니다.</p><div class="ex">자주 하는 실수<br>· 매트에 올린 카드는 이번 라운드에 반드시 써야 합니다. 손으로 돌아오지 않고, 버릴 수도 없습니다.<br>· 0장을 올려도 됩니다. 남은 카드는 게임이 끝날 때 카드에 적힌 금액(1~4원)이 됩니다.<br>· 같은 카드를 같은 대상에 여러 번 써도 됩니다. 쓸 대상이 하나도 없는 카드만 버립니다.</div>'],
+ ['③ 카드: 골라 두고, 차례로','<p>카드는 1인당 17장(13종)이 전부이고 <b>다시 채워지지 않습니다.</b> 강한 카드일수록 장수가 적습니다.</p><p>주사위 결과를 본 뒤, 이번 라운드에 쓸 카드를 손에서 골라 초록 매트에 올립니다. 그다음 선 플레이어부터 한 장씩 차례로 사용합니다.</p><div class="ex">자주 하는 실수<br>· 매트에 올린 카드는 이번 라운드에 반드시 써야 합니다. 손으로 돌아오지 않고, 버릴 수도 없습니다.<br>· 0장을 올려도 됩니다. 남은 카드는 게임이 끝날 때 카드에 적힌 금액(1~4원)이 됩니다.<br>· 같은 카드를 같은 대상에 여러 번 써도 됩니다. 쓸 대상이 하나도 없는 카드만 버립니다.</div>'],
  ['④ 정산: 계산 순서','<p>계산은 화면이 대신 해 줍니다. 순서만 알아 두면 카드 효과를 예측할 수 있습니다.</p><div class="ex">주사위 → 전단지(+3) → 행사 → 소나기(절반) → 트럭 수로 나누기 → 단골손님·덤·단독 영업</div><p>각 장소 아래의 <b>"지금 정산하면"</b> 줄이 현재 상태 기준의 트럭당 수입을 보여 줍니다. 누가 카드를 쓸 때마다 바로 바뀝니다.</p>'],
  ['행사 카드 읽는 법','<p>방장이 대기실에서 켰을 때만 나옵니다. 기본 규칙에 익숙해진 뒤에 켜는 것을 권합니다.</p><p>· 라운드가 시작될 때 <b>1장</b>이 한 장소에 놓입니다.<br>· <b>놓인 그 장소에만</b> 적용됩니다.<br>· 같은 장소에 새 행사가 놓여 교체되기 전까지 <b>계속 남습니다.</b><br>· 효과는 <b>정산 때 자동</b>으로 적용됩니다. 외울 필요 없이 장소의 노란 "행사" 표시와 "지금 정산하면" 숫자를 보면 됩니다.</p><div class="ex">북적북적(트럭 3대 이상이면 손님 2배)이 놓인 야구장, 주사위 6<br>트럭 3대 → 12 ÷ 3 = 4원씩<br>트럭 2대 → 6 ÷ 2 = 3원씩<br>행사에 따라 붐비는 곳이 오히려 유리해지기도 합니다.</div>']
 ];
@@ -552,7 +600,7 @@ function render(){showChat();if(!V){home();return}
  if(V.phase==='place'){msg=my.ready?`다른 사람을 기다리는 중 (${waitN}/${n})`:'장소를 눌러 트럭 2대를 몰래 보내세요';
   coach='<b>생각할 점</b> 손님 수는 아직 모릅니다(주사위 범위만 다름). 손님은 그 장소의 트럭 수로 나눕니다. 예: 12명에 트럭 3대면 4원씩, 6명에 혼자면 6원. 보낸 트럭을 누르면 차고로 돌아옵니다.'+(V.events?' 노란 "행사" 표시가 있는 장소는 규칙이 다릅니다.':'')}
  else if(V.phase==='pick'){msg=my.ready?`다른 사람을 기다리는 중 (${waitN}/${n})`:'이번 라운드에 쓸 카드를 매트에 올리세요';
-  coach='<b>주의</b> 매트에 올린 카드는 이번 라운드에 반드시 써야 하고, 카드는 다시 채워지지 않습니다(15장으로 5라운드). 0장이어도 됩니다. 장소 아래 "지금 정산하면"이 현재 예상 수입입니다.'}
+  coach='<b>주의</b> 매트에 올린 카드는 이번 라운드에 반드시 써야 하고, 카드는 다시 채워지지 않습니다(17장으로 5라운드). 0장이어도 됩니다. 장소 아래 "지금 정산하면"이 현재 예상 수입입니다.'}
  else if(V.phase==='act'){msg=myTurn?(ui.card?(wantTruck?(need[0]==='own'?'내 트럭을 고르세요':'다른 사람의 트럭을 고르세요'):need.includes('dest')?'옮길 장소를 고르세요':'장소를 고르세요'):'내 차례! 사용할 카드를 고르세요'):`${esc(turnP.name)}의 차례`;
   coach=myTurn?(ui.card?`<b>${CARDS[ui.card].n}</b> ${CARDS[ui.card].d} ${CARDS[ui.card].tip} 노랗게 빛나는 대상을 누르면 바로 사용됩니다.`:'<b>내 차례</b> 매트의 카드 1장을 눌러 사용하세요. 매트에 올린 카드는 반드시 써야 합니다. 쓸 대상이 하나도 없는 카드만 버릴 수 있습니다.'):'<b>진행 방식</b> 선 플레이어부터 한 장씩 차례로 사용합니다. 올린 카드가 없는 사람은 건너뜁니다. 모두 다 쓰면 정산합니다.'}
  else if(V.phase==='result'){msg=V.round+'라운드 정산';coach='<b>확인</b> 장소마다 손님 ÷ 트럭 수로 나눈 몫을 트럭 1대마다 받았습니다. 아래 표의 "계산" 열에서 카드와 행사가 어떻게 적용됐는지 볼 수 있습니다.'}
@@ -564,7 +612,7 @@ function render(){showChat();if(!V){home();return}
  if(help&&coach)h+=`<div class="coach">${coach}</div>`;
  h+=`<div class="players">${V.players.map((p,i)=>`<div class="pl ${turnP&&turnP.id===p.id?'turn':''} ${p.online||p.bot?'':'off'}" style="--c:${p.color}"><b>${esc(p.name)}${p.id===V.you?' (나)':''}${i===V.start&&V.phase!=='end'?'<span class="first" title="이번 라운드 선 플레이어">선</span>':''}</b><span class="money"><i></i>${p.money}원</span><div class="minis" title="남은 카드 ${p.handN}장">${'<span class="mini"></span>'.repeat(p.handN)}${'<span class="mini use"></span>'.repeat(V.phase==='act'?p.commitN:0)}</div><div class="sub">카드 ${p.handN}${V.phase==='act'?' · 매트 '+p.commitN:''}${(V.phase==='place'||V.phase==='pick')?(p.ready?' · 확정':' · 고민 중'):''}${p.bot?' · AI 대신 플레이':p.online?'':' · 접속 끊김'}</div></div>`).join('')}</div>`;
  if(V.phase!=='end'){
-  h+=`<div class="town">${V.venues.map((v,i)=>{const here=V.trucks.filter(t=>t.venue===i),c=calcVenue(v,here.length),tags=[];if(v.flyer)tags.push('전단지 +'+3*v.flyer);if(v.rain)tags.push('소나기'+(v.rain>1?' x'+v.rain:''));if(v.extraTo)tags.push('덤: '+nm(v.extraTo));if(v.solo.length)tags.push('단독 영업: '+v.solo.map(nm).join(', '));
+  h+=`<div class="town">${V.venues.map((v,i)=>{const here=V.trucks.filter(t=>t.venue===i),c=calcVenue(v,here.length),tags=[];if(v.flyer)tags.push('전단지 +'+3*v.flyer);if(v.promo)tags.push('홍보'+(v.promo>1?' x'+v.promo:''));if(v.rain)tags.push('소나기'+(v.rain>1?' x'+v.rain:''));if(v.extraTo)tags.push('덤: '+nm(v.extraTo));if(v.solo.length)tags.push('단독 영업: '+v.solo.map(nm).join(', '));
    const ts=here.map(t=>{const can=wantTruck&&((need[0]==='own')===(t.owner===V.you));return truckHtml(t,(can?'pick ':'')+(ui.truck===t.id?'on':''),V.phase==='result'&&c?(c.closed?0:c.per+c.lone+regB(t)):null)}).join('');
    const gh=placing?ui.place.map((x,k)=>x===i?truckHtml({id:V.you+'-'+k,owner:V.you},'pending'):'').join(''):'';
    const ev=v.ev?`<div class="evtag"><b>행사: ${EVS[v.ev].n}</b> ${EVS[v.ev].d} <button class="ghost sm" data-a="evInfo" data-e="${v.ev}">예시</button></div>`:'';
@@ -584,7 +632,7 @@ function render(){showChat();if(!V){home();return}
  else if(V.phase!=='end'&&my.hand)tray=`<h2>내 카드</h2><div class="fan">${deck(my.hand.length)}${peek?my.hand.map((c,i)=>cardHtml(c,{f:'h'+i})).join(''):''}<button class="ghost" data-a="peek" style="align-self:center">${peek?'덮기':'펼쳐 보기'}</button></div>`;
  if(tray)h+=`<div class="tray">${tray}</div>`;
  let a='';
- if(V.phase==='result'){const s=V.settle;a=`<table><tr><th>장소</th><th>계산</th><th class="n">트럭당</th><th>추가</th></tr>${s.rows.map(r=>`<tr><td>${VNAME[V.venues[r.i].die]}</td><td>${r.steps?esc(r.steps)+'<br>':''}${r.n?`${r.total}명 ÷ ${r.n}대${r.rem?' (나머지 '+r.rem+')':''}`:`${r.total}명, 트럭 없음`}</td><td class="n">${r.n?r.share+'원':'-'}</td><td>${r.notes.map(esc).join(', ')}</td></tr>`).join('')}</table>
+ if(V.phase==='result'){const s=V.settle;a=`<table><tr><th>장소</th><th>계산</th><th class="n">트럭당</th><th>추가</th></tr>${s.rows.map(r=>`<tr><td>${VNAME[V.venues[r.i].die]}${r.mid?'<div class="sub">중간 정산</div>':''}</td><td>${r.steps?esc(r.steps)+'<br>':''}${r.n?`${r.total}명 ÷ ${r.n}대${r.rem?' (나머지 '+r.rem+')':''}`:`${r.total}명, 트럭 없음`}</td><td class="n">${r.n?r.share+'원':'-'}</td><td>${r.notes.map(esc).join(', ')}</td></tr>`).join('')}</table>
   <p class="jua" style="font-size:17px">${V.players.map(p=>`${esc(p.name)} +${s.gain[p.id]}원`).join(' · ')}</p>${isHost?`<button data-a="next">${V.round>=ROUNDS?'최종 결과 보기':'다음 라운드'}</button>`:`<div class="sub">${V.dl?'잠시 뒤 자동으로 다음으로 넘어갑니다.':'방장이 다음으로 넘기기를 기다리는 중입니다.'}</div>`}`}
  else if(V.phase==='end'){const top=Math.max(...V.players.map(p=>p.money));a=`<div class="garage" style="margin:0 0 12px">${V.final.map(id=>{const p=V.players.find(x=>x.id===id);return`<div style="text-align:center"><span class="truck" style="--c:${p.color};${p.money===top?'transform:scale(1.35);margin:8px 12px':''}">${truckSvg(p.color,[...p.name][0]||'?')}</span><div class="jua">${p.money===top?'우승 ':''}${esc(p.name)}</div></div>`}).join('')}</div>
   <table><tr><th>순위</th><th>이름</th><th class="n">남은 카드 보너스</th><th class="n">최종</th></tr>${V.final.map((id,i)=>{const p=V.players.find(x=>x.id===id);return`<tr><td>${p.money===top?'우승':i+1}</td><td>${esc(p.name)}</td><td class="n">+${p.bonus}</td><td class="n"><b>${p.money}원</b></td></tr>`}).join('')}</table>${isHost?'<p><button data-a="again">같은 멤버로 다시 하기</button></p>':''}`}
@@ -637,7 +685,7 @@ document.addEventListener('click',e=>{
   if(k==='help'){help=!help;ls.set('ft_help',help);return render()}
   if(k==='peek'){peek=!peek;return render()}
   if(k==='create'||k==='join'||k==='resume'){const s=ls.get('ft_sess');const nmv=(document.getElementById('nm').value||'').trim().slice(0,10);if(!nmv)return toast('이름을 입력하세요.');me.name=nmv;
-   if(!LOCAL&&typeof mqtt==='undefined')return toast('통신 모듈을 불러오지 못했습니다. 인터넷 연결을 확인하세요.');
+   if(!LOCAL&&typeof mqtt==='undefined'&&typeof Peer==='undefined')return toast('통신 모듈을 불러오지 못했습니다. 인터넷 연결을 확인하세요.');
    if(k==='create')startHost(randCode());
    else if(k==='join'){const cd=(document.getElementById('cd').value||'').trim().toUpperCase();if(cd.length!==4)return toast('방 코드 4글자를 입력하세요.');startClient(cd)}
    else if(s.role==='host')startHost(s.code,ls.get('ft_g_'+s.code));else startClient(s.code);return}

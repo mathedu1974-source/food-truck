@@ -65,7 +65,7 @@ input{font:inherit;padding:10px 12px;border:2px solid var(--line);border-radius:
 .rolling .prev,.rolling .stepsline{visibility:hidden}
 /* 트럭 */
 .truck{position:relative;display:inline-flex;flex-direction:column;align-items:center;width:62px;border-radius:8px}
-.truck svg{width:62px;height:43px;display:block;overflow:visible}
+.truck svg{width:100%;height:auto;aspect-ratio:64/44;display:block;overflow:visible}
 .truck.pending svg{opacity:.8;filter:drop-shadow(0 0 0 var(--c))}.truck.pending::after{content:"미확정";font-size:10px;background:#fff;border-radius:6px;padding:0 4px;position:absolute;top:-8px}
 .truck.pick{cursor:pointer;filter:drop-shadow(0 0 5px var(--y)) drop-shadow(0 0 2px var(--y));animation:hop .7s infinite}
 @keyframes hop{50%{transform:translateY(-4px)}}

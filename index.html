@@ -125,6 +125,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 .timer i{position:absolute;left:0;top:0;bottom:0;background:var(--g);width:100%;transition:width .25s linear}
 .timer.low i{background:var(--r)}
 .timer span{position:relative;display:block;text-align:center;font-family:"Jua";line-height:22px}
+.sw{width:36px;height:36px;border-radius:50%;padding:0;border:3px solid #fff;box-shadow:0 0 0 2px var(--line)}.sw.on{box-shadow:0 0 0 3px var(--ink)}
 #chatBtn{position:fixed;z-index:18;width:54px;height:54px;border-radius:50%;background:var(--r);box-shadow:0 4px 0 #b9432a,0 6px 14px #0004;display:none;place-items:center;cursor:grab;touch-action:none;padding:0}
 #chatBtn svg{width:28px;height:28px;color:#fff;pointer-events:none}
 #chatBtn b{position:absolute;right:-8px;top:-8px;background:var(--y);color:var(--ink);border:3px solid #fff;border-radius:16px;min-width:30px;height:30px;font-size:15px;font-weight:400;display:none;place-items:center;padding:0 6px;font-family:"Jua";box-shadow:0 2px 6px #0006;pointer-events:none}
@@ -219,7 +220,20 @@ const DCOL={4:'#f28b50',6:'#f2c94c',8:'#5fcf8f',10:'#56b9f2',12:'#b77be0',20:'#e
 const DPTS={4:'24,5 45,42 3,42',8:'24,3 45,24 24,45 3,24',10:'24,3 45,19 24,45 3,19',12:'24,3 45,18 37,43 11,43 3,18',20:'24,2 43,13 43,35 24,46 5,35 5,13'};
 const DIN={4:'',6:'',8:'<path d="M3 24h42" stroke="#fff" opacity=".5"/>',10:'<path d="M3 19l21 8 21-8M24 27v18" stroke="#fff" opacity=".5" fill="none"/>',12:'<path d="M24 12l11 8-4 13H17l-4-13z" stroke="#fff" opacity=".5" fill="none"/>',20:'<path d="M24 10l13 22H11zM24 2v8M43 35l-6-3M5 35l6-3" stroke="#fff" opacity=".5" fill="none"/>'};
 function dieSvg(d,num,i,cls){return`<svg id="die-${i}" class="die ${cls}" viewBox="0 0 48 48">${d===6?`<rect x="5" y="5" width="38" height="38" rx="7" fill="${DCOL[d]}" stroke="#fff" stroke-width="2.5"/>`:`<polygon points="${DPTS[d]}" fill="${DCOL[d]}" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>`}${DIN[d]}<text class="dn" x="24" y="${d===4?36:d===12?31:30}" text-anchor="middle" font-size="${d===4?14:17}" font-family="Jua,sans-serif" fill="#2b2a33">${num}</text></svg>`}
-function truckSvg(c,ch,reg){return`<svg viewBox="0 0 64 44"><g class="tb"><rect x="3" y="12" width="42" height="23" rx="3" fill="${c}"/><path d="M45 17h9l7 9v9H45z" fill="${c}"/><path d="M45 17h9l7 9v9H45z" fill="#000" opacity=".12"/><path d="M48 20h5l4.500 6H48z" fill="#d6f2ff"/><rect x="8" y="17" width="24" height="10" rx="1.500" fill="#fff6dc"/><rect x="8" y="26" width="24" height="2" fill="#0002"/><path d="M5 10h30l3 7H2z" fill="#fff"/><path d="M8 10h6l.6 7H7.400zM20 10h6l.6 7h-7.200zM32 10h3l3 7h-5.400z" fill="#ef5d3b"/><text x="38.500" y="30" text-anchor="middle" font-size="10" font-family="Jua,sans-serif" fill="#fff">${esc(ch)}</text>${reg?(reg>1?`<text x="30" y="26" font-size="7" font-family="Jua,sans-serif" fill="#e05a8a">x${+reg}</text>`:'')+'<path d="M20 25.500s-4-2.600-4-5.200a2.200 2.200 0 014-1.300 2.200 2.200 0 014 1.300c0 2.600-4 5.200-4 5.200z" fill="#e05a8a"/>':''}<rect x="58" y="29" width="4" height="3" rx="1" fill="#ffe680"/></g>${[15,49].map(x=>`<g class="wh"><circle cx="${x}" cy="37" r="6" fill="#2b2a33"/><circle cx="${x}" cy="37" r="2.400" fill="#cfd3da"/><path d="M${x} 31.500v11M${x-5.500} 37h11" stroke="#7b808b" stroke-width="1.200"/></g>`).join('')}</svg>`}
+function truckBase(c,ch,reg){return`<svg viewBox="0 0 64 44"><g class="tb"><rect x="3" y="12" width="42" height="23" rx="3" fill="${c}"/><path d="M45 17h9l7 9v9H45z" fill="${c}"/><path d="M45 17h9l7 9v9H45z" fill="#000" opacity=".12"/><path d="M48 20h5l4.500 6H48z" fill="#d6f2ff"/><rect x="8" y="17" width="24" height="10" rx="1.500" fill="#fff6dc"/><rect x="8" y="26" width="24" height="2" fill="#0002"/><path d="M5 10h30l3 7H2z" fill="#fff"/><path d="M8 10h6l.6 7H7.400zM20 10h6l.6 7h-7.200zM32 10h3l3 7h-5.400z" fill="#ef5d3b"/><text x="38.500" y="30" text-anchor="middle" font-size="10" font-family="Jua,sans-serif" fill="#fff">${esc(ch)}</text>${reg?(reg>1?`<text x="30" y="26" font-size="7" font-family="Jua,sans-serif" fill="#e05a8a">x${+reg}</text>`:'')+'<path d="M20 25.500s-4-2.600-4-5.200a2.200 2.200 0 014-1.300 2.200 2.200 0 014 1.300c0 2.600-4 5.200-4 5.200z" fill="#e05a8a"/>':''}<rect x="58" y="29" width="4" height="3" rx="1" fill="#ffe680"/></g>${[15,49].map(x=>`<g class="wh"><circle cx="${x}" cy="37" r="6" fill="#2b2a33"/><circle cx="${x}" cy="37" r="2.400" fill="#cfd3da"/><path d="M${x} 31.500v11M${x-5.500} 37h11" stroke="#7b808b" stroke-width="1.200"/></g>`).join('')}</svg>`}
+const HEX=/^#[0-9a-f]{6}$/i,DECOS=['none','flag','lights','star'],DECO_N={none:'없음',flag:'깃발',lights:'전구',star:'별'};
+function cleanTruck(t){t=t||{};const o={};if(HEX.test(t.c))o.c=t.c;if(HEX.test(t.a))o.a=t.a;if(HEX.test(t.w))o.w=t.w;if(DECOS.includes(t.d))o.d=t.d;if(typeof t.t==='string'&&t.t.trim())o.t=[...t.t.trim()][0];return o}
+function cleanRec(r){r=r||{};const n=x=>Math.max(0,Math.min(1e7,Math.floor(+x||0)));return{g:n(r.g),w:n(r.w),m:n(r.m)}}
+/* 명예의 전당 조건: 누적 1000원 이상 또는 1등 10회 이상 */
+const qual=r=>!!r&&(r.m>=1000||r.w>=10);
+function truckSvg(c,ch,reg,st,badge){st=st||{};let x=truckBase(st.c||c,st.t||ch,reg),ex='';
+ if(st.a)x=x.replace('fill="#ef5d3b"/><text','fill="'+st.a+'"/><text');
+ if(st.w)x=x.split('r="6" fill="#2b2a33"').join('r="6" fill="'+st.w+'"');
+ if(st.d==='flag')ex+='<rect x="41" y="1" width="1.500" height="11" fill="#555"/><path d="M42.500 1.500l8 3-8 3z" fill="#ffd54a"/>';
+ if(st.d==='lights')ex+=[7,13,19,25,31].map((q,i)=>`<circle cx="${q}" cy="18.500" r="1.400" fill="${['#ffd54a','#7df9ff','#ff8fd8'][i%3]}"/>`).join('');
+ if(st.d==='star')ex+='<path d="M52 27.500l1.200 2.500 2.700.300-2 1.900.500 2.700-2.400-1.300-2.400 1.300.500-2.700-2-1.900 2.700-.300z" fill="#ffd54a"/>';
+ if(badge)ex+='<rect x="3" y="12" width="42" height="23" rx="3" fill="none" stroke="#ffd54a" stroke-width="1.800"/><path d="M15 8.500l1.500-7 4 4 3.500-5 3.500 5 4-4 1.500 7z" fill="#ffd54a" stroke="#b98a00" stroke-width=".800"/><circle cx="24" cy="6" r="1.200" fill="#ef5d3b"/>';
+ return ex?x.replace('<rect x="58" y="29"',ex+'<rect x="58" y="29"'):x}
 function cardHtml(c,o){o=o||{};const C=CARDS[c],tag=o.act?'button':'div';return`<${tag} class="card ${o.on?'on':''} ${o.cls||''}" ${o.act?`data-a="${o.act}" data-c="${c}" data-i="${o.i}"`:''} ${o.f?`data-f="${o.f}" data-from="deck"`:''} style="--k:${C.k}"><span class="ci"><span class="hd"><svg viewBox="0 0 24 24">${C.ic}</svg>${C.n}</span><span class="ds">${C.d}</span><span class="vl">남기면 ${C.val}원${o.cnt?' · 덱에 '+COUNT[c]+'장':''}</span></span></${tag}>`}
 
 /* ---------- 효과음 (파일 없이 브라우저에서 합성) ---------- */
@@ -273,6 +287,18 @@ let G=null,V=null,net=null,ui={},uiKey='',status='',link={},modal=null,help=ls.g
 const ss={get(k){try{return sessionStorage.getItem(k)}catch(e){return null}},set(k,v){try{sessionStorage.setItem(k,v)}catch(e){}}};
 const me={pid:ss.get('ft_pid_tab')||ls.get('ft_pid')||('p'+Math.random().toString(36).slice(2,10)),name:'',role:'',code:''};
 if(LOCAL){me.pid='p'+Math.random().toString(36).slice(2,10)}else ls.set('ft_pid',me.pid);
+
+/* ---------- 프로필(이 기기에 저장): 전적, 트럭 꾸미기, 명예의 전당 ---------- */
+const PKEY='ft_profile'+(LOCAL?'_'+me.pid:'');
+let prof=ls.get(PKEY)||{};prof.truck=cleanTruck(prof.truck);prof.stats=Object.assign({games:0,wins:0,money:0},prof.stats||{});prof.hist=Array.isArray(prof.hist)?prof.hist:[];
+const myRec=()=>({g:prof.stats.games,w:prof.stats.wins,m:prof.stats.money});
+function saveProf(){ls.set(PKEY,prof)}
+function helloMsg(){return{t:'hello',pid:me.pid,name:me.name,truck:prof.truck,rec:myRec()}}
+function pushProfile(){if(me.role==='host'&&G){const p=P(me.pid);if(p){p.truck=cleanTruck(prof.truck);p.rec=cleanRec(myRec())}sync()}else if(me.role==='client'&&net)net.send(helloMsg())}
+function recordGame(){if(!V||V.phase!=='end'||!V.gid||V.forced||prof.last===V.gid)return;const my=V.players.find(p=>p.id===V.you);if(!my)return;
+ const top=Math.max(...V.players.map(p=>p.money)),rank=V.players.filter(p=>p.money>my.money).length+1;
+ prof.last=V.gid;prof.stats.games++;if(my.money===top)prof.stats.wins++;prof.stats.money+=my.money;prof.hist.unshift({d:Date.now(),r:rank,n:V.players.length,m:my.money});prof.hist=prof.hist.slice(0,30);saveProf();setTimeout(pushProfile,50)}
+function noteHof(){if(!V)return;const hof=ls.get('ft_hof')||{};let ch=false;V.players.forEach(p=>{if(p.badge&&p.id!==V.you){hof[p.id]={name:p.name,w:p.rec.w,m:p.rec.m,truck:p.truck,color:p.color};ch=true}});if(ch)ls.set('ft_hof',hof)}
 
 /* ---------- 통신 ---------- */
 /* 중계 서버(MQTT over WebSocket)를 거쳐 메시지를 주고받습니다. 기기끼리 직접 연결하지 않으므로 통신망 종류의 영향을 덜 받습니다.
@@ -362,7 +388,7 @@ function newGame(code){return{code,phase:'lobby',round:0,players:[],venues:[],tr
 /* 단계별 제한 시간(초). pad는 주사위·카드 연출이 끝나기를 기다리는 여유 시간 */
 const TL={place:30,pick:60,act:30,result:15},PAD={place:0,pick:4,act:2,result:0};
 function arm(kind){if(G.opt&&G.opt.timer===false||!TL[kind]){G.deadline=null;G.dlTotal=0;return}G.dlTotal=TL[kind];G.deadline=Date.now()+(TL[kind]+PAD[kind])*1000}
-function setup(){const n=G.players.length;G.dice=DICE[n];G.evs=G.dice.map(()=>null);G.newEv=null;G.players.forEach(p=>{p.money=0;p.hand=DECK.slice();p.bonus=0});G.round=1;G.start=rnd(n)-1;G.final=null;G.log=[];beginRound()}
+function setup(){const n=G.players.length;G.dice=DICE[n];G.evs=G.dice.map(()=>null);G.newEv=null;G.players.forEach(p=>{p.money=0;p.hand=DECK.slice();p.bonus=0});G.gid=rid();G.round=1;G.start=rnd(n)-1;G.final=null;G.log=[];beginRound()}
 function beginRound(){G.newEv=null;
  if(G.opt&&G.opt.events){const i=rnd(G.dice.length)-1;let k;do{k=EVK[rnd(EVK.length)-1]}while(k===G.evs[i]);G.evs[i]=k;G.newEv={i,k}}
  G.venues=G.dice.map((d,i)=>({die:d,roll:null,flyer:0,rain:0,promo:0,closed:false,extraTo:null,solo:[],ev:(G.evs||[])[i]||null}));G.trucks=[];G.midRows=[];G.midGain={};G.players.forEach(p=>{p.placed=null;p.picked=false;p.committed=[]});G.phase='place';G.settle=null;G.turn=-1;
@@ -466,9 +492,9 @@ function apply(pid,a){const p=P(pid);if(!p)return'참가자가 아닙니다.';co
  case'force':if(!host)return;force();break;
  case'end':if(!host||G.phase==='lobby'||G.phase==='end')return;log('방장이 게임을 강제 종료했습니다');finish(true);break;
  case'again':if(!host||G.phase!=='end')return;G.deadline=null;G.forced=0;G.phase='lobby';G.round=0;G.trucks=[];G.venues=[];G.settle=null;break}}
-function view(pid){const m=P(pid);return{code:G.code,phase:G.phase,round:G.round,start:G.start,turn:G.turn,venues:G.venues,settle:G.settle,final:G.final,log:G.log.slice(-10),you:pid,host:me.pid,forced:G.forced||0,events:!!(G.opt&&G.opt.events),timerOn:!(G.opt&&G.opt.timer===false),limit:G.dlTotal||0,left:G.deadline?G.deadline-Date.now():null,newEv:G.newEv||null,last:G.last||null,
+function view(pid){const m=P(pid);return{code:G.code,phase:G.phase,round:G.round,start:G.start,turn:G.turn,venues:G.venues,settle:G.settle,final:G.final,log:G.log.slice(-10),you:pid,host:me.pid,gid:G.gid||'',forced:G.forced||0,events:!!(G.opt&&G.opt.events),timerOn:!(G.opt&&G.opt.timer===false),limit:G.dlTotal||0,left:G.deadline?G.deadline-Date.now():null,newEv:G.newEv||null,last:G.last||null,
  trucks:G.phase==='place'?(m&&m.placed?m.placed.map((v,i)=>({id:pid+'-'+i,owner:pid,venue:v})):[]):G.trucks,
- players:G.players.map(p=>Object.assign({id:p.id,name:p.name,color:p.color,money:p.money,online:p.online,bot:!!p.bot,bonus:p.bonus,handN:(p.hand||[]).length,commitN:(p.committed||[]).length,ready:G.phase==='place'?!!p.placed:G.phase==='pick'?!!p.picked:false},p.id===pid?{hand:p.hand||[],committed:p.committed||[]}:{}))}}
+ players:G.players.map(p=>Object.assign({id:p.id,name:p.name,color:p.color,money:p.money,online:p.online,bot:!!p.bot,truck:p.truck||{},rec:p.rec||{g:0,w:0,m:0},badge:qual(p.rec),bonus:p.bonus,handN:(p.hand||[]).length,commitN:(p.committed||[]).length,ready:G.phase==='place'?!!p.placed:G.phase==='pick'?!!p.picked:false},p.id===pid?{hand:p.hand||[],committed:p.committed||[]}:{}))}}
 function sync(){ls.set('ft_g_'+G.code,G);G.players.forEach(p=>{if(p.id!==me.pid&&link[p.id])net.send(link[p.id],{t:'state',v:view(p.id)})});V=view(me.pid);render()}
 function hostChat(pid,text){const p=P(pid);text=String(text||'').trim().slice(0,200);if(!p||!text)return;const m={name:p.name,color:p.color,text};(G.chat=G.chat||[]).push(m);if(G.chat.length>60)G.chat.shift();
  Object.keys(link).forEach(k=>net.send(link[k],{t:'chat',m}));ls.set('ft_g_'+G.code,G);addChat(m)}
@@ -481,6 +507,7 @@ function hostMsg(cid,m){if(!m||typeof m!=='object')return;
   if(!p){if(G.phase!=='lobby')return net.send(cid,{t:'err',m:'이미 시작된 게임입니다.'});if(G.players.length>=6)return net.send(cid,{t:'err',m:'방이 가득 찼습니다(최대 6명).'});
    p={id:String(m.pid),name,color:COLORS.find(c=>!G.players.some(q=>q.color===c)),money:0,hand:[],committed:[]};G.players.push(p)}
   else if(G.phase==='lobby')p.name=name;
+  p.truck=cleanTruck(m.truck);p.rec=cleanRec(m.rec);
   if(p.bot){p.bot=false;log(p.name+': 다시 들어와 직접 플레이합니다')}p.offAt=0;link[p.id]=cid;p.online=true;net.send(cid,{t:'chatlog',l:G.chat||[]});sync()}
  else if(m.t==='act'){const pid=Object.keys(link).find(k=>link[k]===cid);if(!pid)return;const e=apply(pid,m.a||{});if(e)net.send(cid,{t:'err',m:e});sync()}}
 function act(a){if(me.role==='host'){const e=apply(me.pid,a);if(e)toast(e);sync()}else net.send({t:'act',a})}
@@ -489,7 +516,7 @@ function act(a){if(me.role==='host'){const e=apply(me.pid,a);if(e)toast(e);sync(
 function randCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ';let s='';for(let i=0;i<4;i++)s+=A[rnd(A.length)-1];return s}
 function startHost(code,saved){me.role='host';me.code=code;status='방을 여는 중...';link={};
  G=saved||newGame(code);G.players.forEach(p=>{if(!p.bot)p.offAt=Date.now()});if(!G.opt)G.opt={events:false};if(G.deadline)arm(G.phase);if(!G.evs)G.evs=[];G.players.forEach(p=>p.online=false);
- let hp=P(me.pid);if(!hp){hp={id:me.pid,name:me.name,color:COLORS[0],money:0,hand:[],committed:[]};G.players.unshift(hp)}hp.online=true;
+ let hp=P(me.pid);if(!hp){hp={id:me.pid,name:me.name,color:COLORS[0],money:0,hand:[],committed:[]};G.players.unshift(hp)}hp.online=true;hp.truck=cleanTruck(prof.truck);hp.rec=cleanRec(myRec());
  clearTimeout(startHost.h);startHost.h=setTimeout(()=>{if(!V&&me.role==='host'){status='방을 열지 못했습니다. 앱 안의 미리보기 화면에서는 연결이 막힙니다. 크롬·사파리 같은 브라우저에서 직접 열고, 인터넷 연결을 확인한 뒤 다시 만들어 주세요.';home()}},28000);
  net=hostNet(code,{open(){clearTimeout(startHost.h);status='';ls.set('ft_sess',{role:'host',code,name:me.name});drawChat();sync()},msg:hostMsg,
   down(){status='중계 서버와 연결이 끊겨 다시 연결하는 중입니다. 그동안 새로 들어올 수 없습니다.';V?render():home()},
@@ -499,9 +526,9 @@ function startHost(code,saved){me.role='host';me.code=code;status='방을 여는
 function leaveLocal(){dropPeer();net=null;G=null;V=null;me.role='';chat=[];unread=0;prevS=null;ls.set('ft_sess',null);modal=null;showModal();showChat();home()}
 function doLeave(){if(me.role==='host'){Object.keys(link).forEach(k=>net.send(link[k],{t:'closed'}));peers.forEach(x=>{if(x.publish)try{x.publish(PREFIX+me.code+'/host','0',{retain:true})}catch(e){}});status='방을 닫았습니다.';setTimeout(leaveLocal,400)}else{if(net)net.send({t:'leave'});status='';setTimeout(leaveLocal,400)}}
 function startClient(code){me.role='client';me.code=code;status='방에 연결하는 중...';V=null;home();
- net=clientNet(code,{open(){status='';ls.set('ft_sess',{role:'client',code,name:me.name});net.send({t:'hello',pid:me.pid,name:me.name})},
+ net=clientNet(code,{open(){status='';ls.set('ft_sess',{role:'client',code,name:me.name});net.send(helloMsg())},
   msg(m){if(me.role!=='client')return;if(m.t==='closed'){status='방장이 방을 닫았습니다.';leaveLocal();return}
-   if(m.t==='repid'){me.pid='p'+Math.random().toString(36).slice(2,10);ss.set('ft_pid_tab',me.pid);net.send({t:'hello',pid:me.pid,name:me.name});return}
+   if(m.t==='repid'){me.pid='p'+Math.random().toString(36).slice(2,10);ss.set('ft_pid_tab',me.pid);net.send(helloMsg());return}
    if(m.t==='chat')addChat(m.m);else if(m.t==='chatlog'){chat=Array.isArray(m.l)?m.l:[];drawChat()}else if(m.t==='state'){V=m.v;render()}else if(m.t==='err'){toast(m.m);if(!V){status=m.m;home()}}},
   lost(){if(me.role!=='client')return;status='연결이 끊겼습니다. 다시 연결하는 중...';V?render():home()},
   retry(n){if(me.role!=='client')return;status='방을 찾는 중... ('+(n+1)+'/7)';home()},
@@ -520,6 +547,23 @@ const TOUR=[
 function showModal(){const el=document.getElementById('modal');if(!modal){el.style.display='none';return}let h='';
  if(modal.k==='tour'){const s=TOUR[modal.i];h=`<div class="sub">규칙 익히기 ${modal.i+1} / ${TOUR.length}</div><h2 style="font-size:22px;margin-top:4px">${s[0]}</h2>${s[1]}<div class="row" style="justify-content:space-between;margin-top:14px"><button class="ghost" data-a="tourPrev" ${modal.i?'':'disabled'}>이전</button><button data-a="${modal.i<TOUR.length-1?'tourNext':'closeM'}">${modal.i<TOUR.length-1?'다음':'닫기'}</button></div>`}
  else if(modal.k==='leave'){const host=me.role==='host';h=`<h2 style="font-size:22px">${host?'방을 닫을까요?':'게임에서 나갈까요?'}</h2><p>${host?'방장이 나가면 방이 닫히고 모든 참가자의 게임이 끝납니다.':'나가면 남은 게임은 AI가 내 자리에서 대신 플레이합니다. 같은 기기에서 같은 방 코드로 다시 들어오면 자리를 되찾습니다.'}</p><div class="row"><button data-a="leaveOk" style="background:var(--r);box-shadow:0 3px 0 #b9432a">${host?'방 닫고 나가기':'나가기'}</button><button class="ghost" data-a="closeM">계속하기</button></div>`}
+ else if(modal.k==='truck'){const t=prof.truck,sw=(k,list)=>list.map(v=>`<button class="sw ${t[k]===v?'on':''}" data-a="tset" data-k="${k}" data-v="${v}" style="background:${v}" aria-label="${v}"></button>`).join('');
+  h=`<h2 style="font-size:22px">트럭 꾸미기</h2><div style="text-align:center"><span class="truck" style="width:170px">${truckSvg(COLORS[0],[...(me.name||'나')][0],0,t,qual(myRec()))}</span></div>
+  <h2 style="margin-top:10px">차체 색</h2><div class="row">${sw('c',['#e4572e','#2b86c5','#3aa35d','#9b59c6','#d79a00','#5b6785','#e05a8a','#1f7a8c','#8a5a3c','#2b2a33','#f2a7b5','#8fd3c8'])}<input type="color" id="tcol" value="${t.c||'#e4572e'}" style="width:44px;padding:0;height:36px" aria-label="직접 고르기"></div>
+  <h2 style="margin-top:10px">차양 줄무늬</h2><div class="row">${sw('a',['#ef5d3b','#2b86c5','#3aa35d','#9b59c6','#d79a00','#2b2a33','#e05a8a'])}</div>
+  <h2 style="margin-top:10px">바퀴</h2><div class="row">${sw('w',['#2b2a33','#7b808b','#8a5a3c','#d9a10f','#b03a2e'])}</div>
+  <h2 style="margin-top:10px">장식</h2><div class="row">${DECOS.map(d=>`<button class="${(t.d||'none')===d?'':'ghost'}" data-a="tset" data-k="d" data-v="${d}">${DECO_N[d]}</button>`).join('')}</div>
+  <h2 style="margin-top:10px">트럭에 쓸 글자</h2><input id="tchar" maxlength="2" placeholder="비우면 이름 첫 글자" value="${esc(t.t||'')}" style="max-width:220px">
+  <p class="sub">차체 색을 고르지 않으면 방에서 배정된 색을 씁니다. 바꾼 내용은 바로 저장되고 같은 방 사람들에게도 보입니다.</p>
+  <div class="row"><button data-a="closeM">완료</button><button class="ghost" data-a="treset">처음으로 되돌리기</button></div>`}
+ else if(modal.k==='stats'){const st=prof.stats;h=`<h2 style="font-size:22px">내 전적</h2><div class="ex">게임 ${st.games}판 · 1등 ${st.wins}회${st.games?' (승률 '+Math.round(st.wins/st.games*100)+'%)':''} · 누적 ${st.money}원${st.games?' · 판당 평균 '+Math.round(st.money/st.games)+'원':''}</div>
+  ${prof.hist.length?`<table><tr><th>날짜</th><th class="n">순위</th><th class="n">인원</th><th class="n">번 돈</th></tr>${prof.hist.map(x=>`<tr><td>${new Date(x.d).toLocaleDateString('ko-KR')}</td><td class="n">${x.r}등</td><td class="n">${x.n}명</td><td class="n">${x.m}원</td></tr>`).join('')}</table>`:'<p class="sub">아직 끝까지 마친 게임이 없습니다. 5라운드를 모두 마친 게임만 기록됩니다.</p>'}
+  <h2 style="margin-top:14px">다른 기기로 옮기기</h2><p class="sub">전적과 트럭은 이 기기의 브라우저에 저장됩니다. 아래 코드를 복사해 다른 기기의 같은 화면에 붙여 넣으면 그대로 옮겨집니다.</p>
+  <textarea id="pcode" rows="3" style="width:100%;font:12px monospace" readonly>${esc(exportProf())}</textarea><div class="row" style="margin-top:6px"><button class="ghost" data-a="pcopy">코드 복사</button></div>
+  <textarea id="pin" rows="2" style="width:100%;font:12px monospace;margin-top:8px" placeholder="다른 기기에서 복사한 코드를 붙여 넣기"></textarea><div class="row" style="margin-top:6px"><button class="ghost" data-a="pimport">이 코드로 불러오기</button><button data-a="closeM">닫기</button></div>`}
+ else if(modal.k==='hof'){const hof=ls.get('ft_hof')||{},list=Object.keys(hof).map(k=>hof[k]);if(qual(myRec()))list.push({name:(me.name||'나')+' (나)',w:prof.stats.wins,m:prof.stats.money,truck:prof.truck,color:COLORS[0]});list.sort((a,b)=>b.m-a.m);
+  h=`<h2 style="font-size:22px">명예의 전당</h2><p class="sub">조건: 누적 1000원 이상 또는 1등 10회 이상. 나와, 이 기기에서 같은 방에 있었던 사람 중 조건을 채운 사람이 올라옵니다.</p>
+  ${list.length?`<table>${list.map(x=>`<tr><td style="width:80px"><span class="truck" style="width:70px">${truckSvg(HEX.test(x.color)?x.color:COLORS[0],[...String(x.name)][0]||'?',0,cleanTruck(x.truck),true)}</span></td><td><b class="jua">${esc(x.name)}</b><div class="sub">1등 ${+x.w||0}회 · 누적 ${+x.m||0}원</div></td></tr>`).join('')}</table>`:'<p>아직 아무도 없습니다.</p>'}<div class="row" style="margin-top:12px"><button data-a="closeM">닫기</button></div>`}
  else if(modal.k==='bgm'){h=`<h2 style="font-size:22px">배경 음악 고르기</h2><p class="sub">누르면 바로 들립니다. 내 기기에만 적용됩니다.</p><div class="row">${[-1].concat(BGM.map((t,i)=>i)).map(i=>`<button class="${i===bgmI?'':'ghost'}" data-a="bgmSet" data-i="${i}">${i<0?'없음':(i+1)+'. '+BGM[i].n}</button>`).join('')}</div><div class="row" style="margin-top:14px"><button data-a="closeM">닫기</button></div>`}
  else if(modal.k==='end'){h=`<h2 style="font-size:22px">게임을 지금 끝낼까요?</h2><p>진행 중인 라운드는 정산하지 않고, 지금까지 번 돈에 남은 카드 금액을 더해 최종 순위를 냅니다. 되돌릴 수 없습니다.</p><div class="row"><button data-a="endOk" style="background:var(--r);box-shadow:0 3px 0 #b9432a">강제 종료</button><button class="ghost" data-a="closeM">계속하기</button></div>`}
  else if(modal.k==='ev'){const e=EVS[modal.e];h=`<div class="sub">행사 카드</div><h2 style="font-size:22px;margin-top:4px">${e.n}</h2><p><b>${e.d}</b></p><div class="ex">예: ${e.ex}</div><p class="sub">이 장소에만 적용되며, 같은 장소에 새 행사가 놓일 때까지 계속 유지됩니다. 정산 때 자동으로 계산됩니다.</p><button data-a="closeM">닫기</button>`}
@@ -539,12 +583,14 @@ function home(){const s=ls.get('ft_sess');
  ${status?`<div class="banner" id="st">${esc(status)}</div>`:''}
  <div class="hero"><svg viewBox="0 0 300 132" preserveAspectRatio="xMidYMid slice">${SCENE[20]}</svg></div>
  <div class="box">${LEARN}</div>
+ <div class="box"><h2>내 프로필</h2><div class="row"><span class="truck" style="width:96px">${truckSvg(COLORS[0],[...(me.name||(s&&s.name)||'나')][0],0,prof.truck,qual(myRec()))}</span><div><div>게임 ${prof.stats.games}판 · 1등 ${prof.stats.wins}회 · 누적 ${prof.stats.money}원</div><div class="sub">${qual(myRec())?'명예의 전당에 올랐습니다. 트럭에 왕관 뱃지가 달립니다.':`명예의 전당까지: 누적 ${Math.max(0,1000-prof.stats.money)}원 또는 1등 ${Math.max(0,10-prof.stats.wins)}회`}</div></div></div>
+ <div class="row" style="margin-top:10px"><button class="ghost" data-a="truckEd">트럭 꾸미기</button><button class="ghost" data-a="stats">전적 보기</button><button class="ghost" data-a="hof">명예의 전당</button></div></div>
  <div class="box"><h2>이름</h2><input id="nm" maxlength="10" placeholder="닉네임 (최대 10자)" value="${esc(me.name||(s&&s.name)||'')}"></div>
  <div class="box"><h2>방 만들기</h2><div class="sub">방장이 되어 방 코드를 친구들에게 알려 줍니다. 방장 화면은 게임 내내 열어 두어야 합니다.</div><div class="row" style="margin-top:8px"><button data-a="create">새 방 만들기</button></div></div>
  <div class="box"><h2>방 입장</h2><div class="row"><input id="cd" maxlength="4" placeholder="방 코드 4글자" style="flex:1;min-width:140px;text-transform:uppercase"><button data-a="join">입장</button></div></div>
  ${s?`<div class="box"><h2>이전 방 (${esc(s.code)})</h2><button class="ghost" data-a="resume">${s.role==='host'?'방장으로 다시 열기':'다시 입장'}</button></div>`:''}
 `}
-function truckHtml(t,cls,coin){const p=V.players.find(x=>x.id===t.owner);return`<span class="truck ${cls||''}" data-t="${esc(t.id)}" data-f="t-${esc(t.id)}" data-from="road" style="--c:${p.color}" title="${esc(p.name)}">${coin!=null?`<span class="coin">+${coin}원</span>`:''}${truckSvg(p.color,[...p.name][0]||'?',+t.regular||0)}</span>`}
+function truckHtml(t,cls,coin){const p=V.players.find(x=>x.id===t.owner);return`<span class="truck ${cls||''}" data-t="${esc(t.id)}" data-f="t-${esc(t.id)}" data-from="road" style="--c:${p.color}" title="${esc(p.name)}">${coin!=null?`<span class="coin">+${coin}원</span>`:''}${truckSvg(p.color,[...p.name][0]||'?',+t.regular||0,p.truck,p.badge)}</span>`}
 function snap(){const m={};document.querySelectorAll('[data-f]').forEach(e=>m[e.dataset.f]=e.getBoundingClientRect());return m}
 function fx(old){
  let ci=0,ti=0,mvT=false,mvC=false;
@@ -579,16 +625,17 @@ function fx(old){
   else if(V.phase==='place'&&prevS.phase!=='place')SFX.turn()}
  prevS={phase:V.phase,round:V.round,turn:V.turn,commitMine,rolls:V.venues.map(v=>v.roll)}}
 function render(){showChat();if(!V){home();return}
+ recordGame();noteHof();
  if(V.left!=null){if(!V._t)V._t=Date.now();V.dl=V._t+V.left}else V.dl=null;
  const old=snap();
  const my=V.players.find(p=>p.id===V.you),isHost=V.you===V.host,n=V.players.length,turnP=V.turn>=0?V.players[V.turn]:null,myTurn=V.phase==='act'&&turnP&&turnP.id===V.you;
  const key=[V.round,V.phase,V.turn,my?my.commitN:0,my&&my.ready].join('|');if(key!==uiKey){uiKey=key;ui={place:[null,null],pick:[],card:null,ci:null,truck:null}}
  const nm=id=>esc(V.players.find(p=>p.id===id).name);
  let h=`<div class="top"><div><h1>${LOGO}푸드트럭 눈치대전</h1><div class="sub">${V.phase==='lobby'?'대기실':V.phase==='end'?'게임 종료':V.round+' / '+ROUNDS+' 라운드'}${V.events&&V.phase!=='lobby'?' · 행사 카드 사용':''}${status?' · '+esc(status):''}</div>
- <div class="row" style="margin-top:6px"><button class="ghost sm" data-a="rules">규칙 보기</button><button class="ghost sm" data-a="help">도움말 ${help?'켜짐':'꺼짐'}</button><button class="ghost sm" data-a="snd">효과음 ${sndOn?'켜짐':'꺼짐'}</button><button class="ghost sm" data-a="leave">나가기</button>${V.you===V.host&&V.phase!=='lobby'&&V.phase!=='end'?'<button class="ghost sm" data-a="endAsk">게임 강제 종료</button>':''}<button class="ghost sm" data-a="bgm">음악: ${bgmI<0?'없음':BGM[bgmI].n}</button></div></div><div style="text-align:right"><div class="sub">방 코드</div><div class="code">${esc(V.code)}</div></div></div>`;
+ <div class="row" style="margin-top:6px"><button class="ghost sm" data-a="rules">규칙 보기</button><button class="ghost sm" data-a="help">도움말 ${help?'켜짐':'꺼짐'}</button><button class="ghost sm" data-a="snd">효과음 ${sndOn?'켜짐':'꺼짐'}</button><button class="ghost sm" data-a="truckEd">내 트럭</button><button class="ghost sm" data-a="leave">나가기</button>${V.you===V.host&&V.phase!=='lobby'&&V.phase!=='end'?'<button class="ghost sm" data-a="endAsk">게임 강제 종료</button>':''}<button class="ghost sm" data-a="bgm">음악: ${bgmI<0?'없음':BGM[bgmI].n}</button></div></div><div style="text-align:right"><div class="sub">방 코드</div><div class="code">${esc(V.code)}</div></div></div>`;
  if(V.phase==='lobby'){
   h+=`<div class="banner">친구에게 방 코드 ${esc(V.code)}를 알려 주세요</div><div class="sub" style="margin-top:6px">${status?'':'방이 열려 있습니다. 지금 입장할 수 있습니다. '}같은 파일(또는 같은 주소)을 열고 코드를 입력하면 들어옵니다.</div>
-  <div class="garage">${V.players.map(p=>`<div style="text-align:center;opacity:${p.online?1:.5}"><span class="truck" style="--c:${p.color}">${truckSvg(p.color,[...p.name][0]||'?')}</span><div class="jua">${esc(p.name)}</div><div class="sub">${p.id===V.host?'방장':'참가자'}${p.id===V.you?' · 나':''}</div></div>`).join('')}</div>
+  <div class="garage">${V.players.map(p=>`<div style="text-align:center;opacity:${p.online?1:.5}"><span class="truck" style="--c:${p.color}">${truckSvg(p.color,[...p.name][0]||'?',0,p.truck,p.badge)}</span><div class="jua">${esc(p.name)}</div><div class="sub">${p.id===V.host?'방장':'참가자'}${p.id===V.you?' · 나':''}${p.badge?' · 명예의 전당':''}</div><div class="sub">1등 ${p.rec.w}회 · 누적 ${p.rec.m}원</div></div>`).join('')}</div>
   <div class="box"><h2>행사 카드: ${V.events?'사용':'사용 안 함'}</h2><div class="sub">라운드마다 장소 한 곳에 특별 규칙이 붙습니다. 기본 규칙으로 한 판 해 본 뒤에 켜는 것을 권합니다.</div>${isHost?`<div class="row" style="margin-top:8px"><button class="ghost" data-a="opt">${V.events?'끄기':'켜기'}</button></div>`:''}</div>
   <div class="box"><h2>시간 제한: ${V.timerOn?'사용':'사용 안 함'}</h2><div class="sub">트럭 배치 30초, 카드 고르기 1분, 카드 1장 사용 30초. 시간이 지나면 아직 고르지 않은 사람의 선택이 무작위로 정해집니다. 정산 화면은 15초 뒤 자동으로 넘어갑니다.</div>${isHost?`<div class="row" style="margin-top:8px"><button class="ghost" data-a="limit">${V.timerOn?'끄기':'켜기'}</button></div>`:''}</div>
   <div class="box">${isHost?`<button data-a="start" ${n<2?'disabled':''}>게임 시작 (${n}명)</button><div class="sub" style="margin-top:6px">2~6명. 시작한 뒤에는 새로 들어올 수 없습니다.</div>`:'방장이 시작하기를 기다리는 중입니다. 기다리는 동안 규칙을 익혀 두세요.'}</div><div class="box">${LEARN}</div>`;
@@ -634,7 +681,7 @@ function render(){showChat();if(!V){home();return}
  let a='';
  if(V.phase==='result'){const s=V.settle;a=`<table><tr><th>장소</th><th>계산</th><th class="n">트럭당</th><th>추가</th></tr>${s.rows.map(r=>`<tr><td>${VNAME[V.venues[r.i].die]}${r.mid?'<div class="sub">중간 정산</div>':''}</td><td>${r.steps?esc(r.steps)+'<br>':''}${r.n?`${r.total}명 ÷ ${r.n}대${r.rem?' (나머지 '+r.rem+')':''}`:`${r.total}명, 트럭 없음`}</td><td class="n">${r.n?r.share+'원':'-'}</td><td>${r.notes.map(esc).join(', ')}</td></tr>`).join('')}</table>
   <p class="jua" style="font-size:17px">${V.players.map(p=>`${esc(p.name)} +${s.gain[p.id]}원`).join(' · ')}</p>${isHost?`<button data-a="next">${V.round>=ROUNDS?'최종 결과 보기':'다음 라운드'}</button>`:`<div class="sub">${V.dl?'잠시 뒤 자동으로 다음으로 넘어갑니다.':'방장이 다음으로 넘기기를 기다리는 중입니다.'}</div>`}`}
- else if(V.phase==='end'){const top=Math.max(...V.players.map(p=>p.money));a=`<div class="garage" style="margin:0 0 12px">${V.final.map(id=>{const p=V.players.find(x=>x.id===id);return`<div style="text-align:center"><span class="truck" style="--c:${p.color};${p.money===top?'transform:scale(1.35);margin:8px 12px':''}">${truckSvg(p.color,[...p.name][0]||'?')}</span><div class="jua">${p.money===top?'우승 ':''}${esc(p.name)}</div></div>`}).join('')}</div>
+ else if(V.phase==='end'){const top=Math.max(...V.players.map(p=>p.money));a=`<div class="garage" style="margin:0 0 12px">${V.final.map(id=>{const p=V.players.find(x=>x.id===id);return`<div style="text-align:center"><span class="truck" style="--c:${p.color};${p.money===top?'transform:scale(1.35);margin:8px 12px':''}">${truckSvg(p.color,[...p.name][0]||'?',0,p.truck,p.badge)}</span><div class="jua">${p.money===top?'우승 ':''}${esc(p.name)}</div></div>`}).join('')}</div>
   <table><tr><th>순위</th><th>이름</th><th class="n">남은 카드 보너스</th><th class="n">최종</th></tr>${V.final.map((id,i)=>{const p=V.players.find(x=>x.id===id);return`<tr><td>${p.money===top?'우승':i+1}</td><td>${esc(p.name)}</td><td class="n">+${p.bonus}</td><td class="n"><b>${p.money}원</b></td></tr>`}).join('')}</table>${isHost?'<p><button data-a="again">같은 멤버로 다시 하기</button></p>':''}`}
  if(a)h+=`<div class="box">${a}</div>`;
  if(isHost&&(((V.phase==='place'||V.phase==='pick')&&my.ready)||(V.phase==='act'&&!myTurn)))h+=`<div class="box"><button class="ghost" data-a="force">기다리지 않고 무작위로 진행</button><div class="sub" style="margin-top:6px">접속이 끊긴 사람이 있을 때 사용하세요. 아직 고르지 않은 사람의 선택을 무작위로 정합니다.</div></div>`;
@@ -649,6 +696,13 @@ function tickTimer(){const cn=document.getElementById('count'),el=document.getEl
  if(big&&cn.dataset.n!==String(sec)){cn.dataset.n=String(sec);cn.innerHTML='<b>'+sec+'</b>'}
  if(!res&&sec<=5&&sec!==lastTick){lastTick=sec;if(sec>0)SFX.tick();else SFX.buzz()}if(sec>5)lastTick=-1}
 setInterval(tickTimer,250);
+
+function exportProf(){try{return btoa(unescape(encodeURIComponent(JSON.stringify({id:me.pid,name:me.name,truck:prof.truck,stats:prof.stats,hist:prof.hist}))))}catch(e){return''}}
+function importProf(code){try{const o=JSON.parse(decodeURIComponent(escape(atob(String(code).trim()))));if(!o||!o.stats)return false;const n=x=>Math.max(0,Math.floor(+x||0));
+  prof={truck:cleanTruck(o.truck),stats:{games:n(o.stats.games),wins:n(o.stats.wins),money:n(o.stats.money)},hist:Array.isArray(o.hist)?o.hist.slice(0,30).map(x=>({d:n(x.d),r:n(x.r),n:n(x.n),m:n(x.m)})):[]};saveProf();
+  if(typeof o.id==='string'&&/^p[a-z0-9]{4,12}$/.test(o.id)&&!me.role){me.pid=o.id;if(!LOCAL)ls.set('ft_pid',me.pid)}if(typeof o.name==='string')me.name=o.name.slice(0,10);return true}catch(e){return false}}
+document.addEventListener('input',e=>{if(e.target.id==='tchar'){const v=e.target.value.trim();if(v)prof.truck.t=[...v][0];else delete prof.truck.t;saveProf();clearTimeout(pushProfile.h);pushProfile.h=setTimeout(()=>{pushProfile();if(!V)home()},500);const pv=document.querySelector('#modal .truck');if(pv)pv.innerHTML=truckSvg(COLORS[0],[...(me.name||'나')][0],0,prof.truck,qual(myRec()))}
+ else if(e.target.id==='tcol'){prof.truck.c=e.target.value;saveProf();const pv=document.querySelector('#modal .truck');if(pv)pv.innerHTML=truckSvg(COLORS[0],[...(me.name||'나')][0],0,prof.truck,qual(myRec()));clearTimeout(pushProfile.h);pushProfile.h=setTimeout(()=>{pushProfile();if(!V)home()},500)}});
 
 /* ---------- 채팅 ---------- */
 let chat=[],chatOpen=ls.get('ft_chatOpen')===true,unread=0,chatPos=ls.get('ft_chatPos');
@@ -677,7 +731,12 @@ document.addEventListener('click',e=>{
   if(k==='rules'){modal={k:'rules'};return showModal()}
   if(k==='evInfo'){modal={k:'ev',e:A.dataset.e};return showModal()}
   if(k==='tourNext'||k==='tourPrev'){modal.i+=k==='tourNext'?1:-1;return showModal()}
-  if(k==='closeM'){modal=null;return showModal()}
+  if(k==='closeM'){modal=null;showModal();if(!V)home();return}
+  if(k==='truckEd'||k==='stats'||k==='hof'){const nm=document.getElementById('nm');if(nm&&nm.value.trim())me.name=nm.value.trim().slice(0,10);modal={k:k==='truckEd'?'truck':k};return showModal()}
+  if(k==='tset'){prof.truck[A.dataset.k]=A.dataset.v;prof.truck=cleanTruck(prof.truck);if(A.dataset.v==='none')delete prof.truck.d;saveProf();showModal();return pushProfile()}
+  if(k==='treset'){prof.truck={};saveProf();showModal();return pushProfile()}
+  if(k==='pcopy'){const t=document.getElementById('pcode');try{navigator.clipboard.writeText(t.value).then(()=>toast('코드를 복사했습니다.'),()=>{t.select();toast('코드를 길게 눌러 복사하세요.')})}catch(e){t.select()}return}
+  if(k==='pimport'){if(me.role)return toast('방에서 나간 뒤에 불러올 수 있습니다.');if(importProf(document.getElementById('pin').value)){toast('프로필을 불러왔습니다.');showModal();home();showModal()}else toast('코드가 올바르지 않습니다.');return}
   if(k==='leave'){modal={k:'leave'};return showModal()}
   if(k==='endAsk'){modal={k:'end'};return showModal()}
   if(k==='endOk'){modal=null;showModal();return act({t:'end'})}

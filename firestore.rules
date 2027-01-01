@@ -7,8 +7,10 @@ service cloud.firestore {
     }
     // 명예의 전당 조건: 1등 10회 이상, 푸드트럭은 누적 1000원 이상도 인정
     function qual(game, d) { return d.w >= 10 || (game == 'food-truck' && d.m >= 1000); }
+    // 승리의 크기 합. q를 저장하기 전의 승리는 한 번에 4로 봄
+    function size(d) { return d.get('q', d.w * 4); }
     function shape(game, d) {
-      return d.keys().hasOnly(['name','look','g','w','m','hist','last','gt'])
+      return d.keys().hasOnly(['name','look','g','w','q','m','hist','last','gt'])
         && d.keys().hasAll(['name','look','g','w','m','hist','last','gt'])
         && d.name is string && d.name.size() >= 1 && d.name.size() <= 20
         && d.look is string && d.look.size() <= 300
@@ -16,6 +18,7 @@ service cloud.firestore {
         && d.last is string && d.last.size() <= 40
         && d.g is int && d.w is int && d.m is int
         && d.w >= 0 && d.w <= d.g && d.m >= 0
+        && size(d) is int && size(d) >= 0 && size(d) <= d.w * 36
         && (game == 'food-truck' || d.m == 0)
         && d.gt is timestamp;
     }
@@ -27,6 +30,8 @@ service cloud.firestore {
     function oneGame(a, b) {
       return b.g == a.g + 1
         && (b.w == a.w || b.w == a.w + 1)
+        && ('q' in b || !('q' in a))
+        && size(b) >= size(a) && size(b) <= size(a) + (b.w - a.w) * 36
         && b.m >= a.m && b.m <= a.m + 300
         && b.last != a.last
         && b.gt == request.time
@@ -54,6 +59,29 @@ service cloud.firestore {
       allow update: if own(uid) && shape(game, request.resource.data)
         && (sameRecord(resource.data, request.resource.data)
             || oneGame(resource.data, request.resource.data));
+      allow delete: if own(uid);
+    }
+    // 순위표: 게임별 판 수와 승리 수의 합. 한 번에 한 게임씩(last) 실제 전적과 같은지 확인함
+    match /ranks/{uid} {
+      function rankOk(a, b) {
+        let k = b.last;
+        let now = getAfter(/databases/$(db)/documents/users/$(uid)/games/$(k)).data;
+        let old = a.by.get(k, {'g': 0, 'w': 0, 'q': 0});
+        return b.keys().hasOnly(['g','w','q','p','by','last'])
+          && b.keys().hasAll(['g','w','q','p','by','last'])
+          && known(k) && b.by is map && b.by.size() <= 100
+          && b.by.diff(a.by).affectedKeys().hasOnly([k])
+          && b.by[k].keys().hasOnly(['g','w','q'])
+          && b.by[k].g == now.g && b.by[k].w == now.w && b.by[k].q == size(now)
+          && b.g == a.g + now.g - old.g
+          && b.w == a.w + now.w - old.w
+          && b.q == a.q + size(now) - old.q
+          && b.p is int && b.p >= b.q && b.p <= b.q * 10;
+      }
+      allow get: if true;
+      allow list: if request.query.limit <= 100;
+      allow create: if own(uid) && rankOk({'g': 0, 'w': 0, 'q': 0, 'by': {}}, request.resource.data);
+      allow update: if own(uid) && rankOk(resource.data, request.resource.data);
       allow delete: if own(uid);
     }
     match /halls/{game}/top/{uid} {

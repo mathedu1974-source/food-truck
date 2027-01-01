@@ -28,17 +28,20 @@ const ACC = BGAccount.open({
 | `ACC.data` | `{name, look, games, wins, money, hist, pending, inHall}` 또는 `null` |
 | `ACC.wait` | 아직 저장하지 못한 기록이 있을 때 보여 줄 문구. 없으면 빈 문자열 |
 | `ACC.dialog('up' \| 'in' \| 'me')` | 계정 만들기, 로그인, 내 계정 창 |
-| `ACC.record({gid, win, rank, players})` | 끝난 판 한 번 기록. `gid`는 판마다 다른 문자열(40자 이하)이며 방의 모든 사람이 같은 값을 써도 됨 |
+| `ACC.record({gid, win, rank, players, humans})` | 끝난 판 한 번 기록. `gid`는 판마다 다른 문자열(40자 이하)이며 방의 모든 사람이 같은 값을 써도 됨 |
 | `ACC.setProfile({name, look})` | 이름과 꾸미기 저장. `look`은 게임이 정하는 작은 객체(JSON 300자 이하) |
 | `ACC.profile` | `{nick, photo}` 또는 `null`. `photo`는 160×160 JPEG data URL이나 빈 문자열 |
 | `ACC.saveProfile({nick, photo})` | 별명과 사진 저장. 바꿀 것만 넘김. `photo`에는 고른 `File`을 그대로 넘기고, `''`는 사진 지우기 |
 | `ACC.profileOf(uid)` | 다른 사람의 `{nick, photo}` 또는 `null` |
 | `BGAccount.badges(game, 기록)` | 뱃지 목록 `[{id, title, desc, got, now, goal}]`. 기록이 없으면 `null`을 넘김 |
+| `ACC.ranking()` | `{games, points, me}`. 판 수 순위와 승점 순위를 각각 100명까지. 한 줄은 `{uid, me, nick, photo, games, wins, points, by}` (로그인 없이 가능) |
+| `BGAccount.weights` | 게임별 1승당 승점 |
 | `ACC.hall()` | 명예의 전당 목록 `[{uid, me, name, wins, money, look}]` (로그인 없이 가능) |
 | `ACC.inHall(uid)` | 그 사람이 명예의 전당에 있으면 기록, 아니면 `null` |
 | `ACC.errText(e)` | 오류를 한국어 문구로 |
 
 - 별명은 모든 게임의 기본 이름이 됩니다. 게임 안에서 이름을 바꾸면 그 게임에만 적용되고, 별명을 바꾸면 다시 별명을 따릅니다.
+- 승점은 가중치 × (사람 상대 수 × 4 + AI 상대 수) ÷ 4이고, 사람 상대가 없으면 0입니다. `humans`는 나와 중간에 나간 사람을 포함한 사람 수입니다. 넘기지 않으면 `window.hubHumans()`를 쓰고, 그것도 없으면 사람 한 명을 이긴 것으로 봅니다.
 - `money`는 푸드트럭 전용입니다. 다른 게임은 넘겨도 0으로 저장됩니다.
 - 명예의 전당 조건은 1등 10회 이상이며, 푸드트럭은 누적 1000원 이상도 인정합니다. 바꾸려면 `account.js`와 `firestore.rules`의 `qual`을 함께 고칩니다.
 - `name`과 `look`은 다른 이용자가 쓴 값이므로 화면에 넣을 때 이스케이프하고 값을 검사하세요.
@@ -52,4 +55,4 @@ const ACC = BGAccount.open({
 
 - 결과는 각자의 브라우저가 올립니다. 규칙이 한 판에 1승, 300원, 1분에 한 판까지로 막지만 조작을 완전히 막지는 못합니다.
 - 1분 안에 연달아 끝난 판은 기기에 보관했다가 차례로 올립니다.
-- 게임을 새로 추가하면 `account.js`의 `GAMES`에 이름을 넣습니다. 이름이 영문 소문자·숫자·하이픈 2~30자면 규칙은 다시 게시하지 않아도 됩니다.
+- 게임을 새로 추가하면 `account.js`의 `GAMES`에 이름을, `WEIGHTS`에 1승당 승점(1~10)을 넣습니다. 이름이 영문 소문자·숫자·하이픈 2~30자면 규칙은 다시 게시하지 않아도 됩니다.

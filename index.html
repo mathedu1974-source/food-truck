@@ -298,7 +298,7 @@ function helloMsg(){return{t:'hello',pid:me.pid,name:me.name,truck:prof.truck,re
 function pushRoom(){if(me.role==='host'&&G){const p=P(me.pid);if(p){p.truck=cleanTruck(prof.truck);p.rec=cleanRec(myRec());p.hof=myBadge()}sync()}else if(me.role==='client'&&net)net.send(helloMsg())}
 function recordGame(){if(!V||V.phase!=='end'||!V.gid||V.forced||prof.last===V.gid)return;const my=V.players.find(p=>p.id===V.you);if(!my)return;
  const top=Math.max(...V.players.map(p=>p.money)),rank=V.players.filter(p=>p.money>my.money).length+1;
- prof.last=V.gid;if(ACC.user){ACC.record({gid:V.gid,win:my.money===top,money:my.money,rank,players:V.players.length});fromAcc();setTimeout(pushRoom,50);return}prof.stats.games++;if(my.money===top)prof.stats.wins++;prof.stats.money+=my.money;prof.hist.unshift({d:Date.now(),r:rank,n:V.players.length,m:my.money});prof.hist=prof.hist.slice(0,30);saveProf();setTimeout(pushRoom,50)}
+ prof.last=V.gid;if(ACC.user){ACC.record({gid:V.gid,win:my.money===top,money:my.money,rank,players:V.players.length,humans:V.players.length});fromAcc();setTimeout(pushRoom,50);return}prof.stats.games++;if(my.money===top)prof.stats.wins++;prof.stats.money+=my.money;prof.hist.unshift({d:Date.now(),r:rank,n:V.players.length,m:my.money});prof.hist=prof.hist.slice(0,30);saveProf();setTimeout(pushRoom,50)}
 function noteHof(){if(!V||FBON)return;const hof=ls.get('ft_hof')||{};let ch=false;V.players.forEach(p=>{if(p.badge&&p.id!==V.you){hof[p.id]={name:p.name,w:p.rec.w,m:p.rec.m,truck:p.truck,color:p.color};ch=true}});if(ch)ls.set('ft_hof',hof)}
 
 /* ---------- 계정 (account.js). 로그인하면 전적과 트럭을 계정에서 읽고, 아니면 이 기기에 저장 ---------- */

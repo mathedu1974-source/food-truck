@@ -3,7 +3,7 @@
    CONFIG의 두 값은 웹페이지에 공개되는 값이고, 데이터 보호는 firestore.rules가 맡습니다. 비어 있으면 계정 기능이 꺼집니다. */
 (function(){
 "use strict";
-const CONFIG={key:'',pid:''};
+const CONFIG={key:'AIzaSyCvrq-6r6odF_fZwHBK5KZ_OJMWj3bO66w',pid:'boardgame-night-ab894'};
 const ON=!!(CONFIG.key&&CONFIG.pid),DOM='@food-truck.example.com',ROOT='projects/'+CONFIG.pid+'/databases/(default)/documents';
 const GAMES={'food-truck':'푸드트럭 눈치대전','gang-of-dice':'갱 오브 다이스',saboteur:'사보타지','fog-harbour-night':'안개항의 밤',minivilles:'미니빌'};
 /* 명예의 전당 조건. firestore.rules의 qual과 같아야 합니다. */

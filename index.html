@@ -150,6 +150,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}td,th{border-bottom:1px
 <div id="toast"></div>
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="account.js"></script>
 <script>
 "use strict";
 /* ---------- 상수 ---------- */
@@ -292,13 +293,28 @@ if(LOCAL){me.pid='p'+Math.random().toString(36).slice(2,10)}else ls.set('ft_pid'
 const PKEY='ft_profile'+(LOCAL?'_'+me.pid:'');
 let prof=ls.get(PKEY)||{};prof.truck=cleanTruck(prof.truck);prof.stats=Object.assign({games:0,wins:0,money:0},prof.stats||{});prof.hist=Array.isArray(prof.hist)?prof.hist:[];
 const myRec=()=>({g:prof.stats.games,w:prof.stats.wins,m:prof.stats.money});
-function saveProf(){ls.set(PKEY,prof)}
-function helloMsg(){return{t:'hello',pid:me.pid,name:me.name,truck:prof.truck,rec:myRec()}}
-function pushProfile(){if(me.role==='host'&&G){const p=P(me.pid);if(p){p.truck=cleanTruck(prof.truck);p.rec=cleanRec(myRec())}sync()}else if(me.role==='client'&&net)net.send(helloMsg())}
+function saveProf(){if(!prof.acc)ls.set(PKEY,prof)}
+function helloMsg(){return{t:'hello',pid:me.pid,name:me.name,truck:prof.truck,rec:myRec(),uid:ACC.user?ACC.user.uid:''}}
+function pushRoom(){if(me.role==='host'&&G){const p=P(me.pid);if(p){p.truck=cleanTruck(prof.truck);p.rec=cleanRec(myRec());p.hof=myBadge()}sync()}else if(me.role==='client'&&net)net.send(helloMsg())}
 function recordGame(){if(!V||V.phase!=='end'||!V.gid||V.forced||prof.last===V.gid)return;const my=V.players.find(p=>p.id===V.you);if(!my)return;
  const top=Math.max(...V.players.map(p=>p.money)),rank=V.players.filter(p=>p.money>my.money).length+1;
- prof.last=V.gid;prof.stats.games++;if(my.money===top)prof.stats.wins++;prof.stats.money+=my.money;prof.hist.unshift({d:Date.now(),r:rank,n:V.players.length,m:my.money});prof.hist=prof.hist.slice(0,30);saveProf();setTimeout(pushProfile,50)}
-function noteHof(){if(!V)return;const hof=ls.get('ft_hof')||{};let ch=false;V.players.forEach(p=>{if(p.badge&&p.id!==V.you){hof[p.id]={name:p.name,w:p.rec.w,m:p.rec.m,truck:p.truck,color:p.color};ch=true}});if(ch)ls.set('ft_hof',hof)}
+ prof.last=V.gid;if(ACC.user){ACC.record({gid:V.gid,win:my.money===top,money:my.money,rank,players:V.players.length});fromAcc();setTimeout(pushRoom,50);return}prof.stats.games++;if(my.money===top)prof.stats.wins++;prof.stats.money+=my.money;prof.hist.unshift({d:Date.now(),r:rank,n:V.players.length,m:my.money});prof.hist=prof.hist.slice(0,30);saveProf();setTimeout(pushRoom,50)}
+function noteHof(){if(!V||FBON)return;const hof=ls.get('ft_hof')||{};let ch=false;V.players.forEach(p=>{if(p.badge&&p.id!==V.you){hof[p.id]={name:p.name,w:p.rec.w,m:p.rec.m,truck:p.truck,color:p.color};ch=true}});if(ch)ls.set('ft_hof',hof)}
+
+/* ---------- 계정 (account.js). 로그인하면 전적과 트럭을 계정에서 읽고, 아니면 이 기기에 저장 ---------- */
+const ACC=typeof BGAccount==='undefined'?{on:false,user:null,data:null}:BGAccount.open({game:'food-truck',scope:LOCAL?'_'+me.pid:'',notify:s=>toast(s),onchange:()=>{fromAcc();refreshHome()},onhall:()=>pushRoom(),
+ onsignup(){ls.set(PKEY,Object.assign({},ls.get(PKEY)||{},{stats:{games:0,wins:0,money:0},hist:[]}))}});
+const FBON=ACC.on;let hall=null;
+function guestProf(){const p=ls.get(PKEY)||{};return{truck:cleanTruck(p.truck),stats:Object.assign({games:0,wins:0,money:0},p.stats||{}),hist:Array.isArray(p.hist)?p.hist:[],last:p.last}}
+function fromAcc(){const d=ACC.data;if(d){prof={acc:true,truck:cleanTruck(d.look),stats:{games:d.games,wins:d.wins,money:d.money},hist:d.hist,last:prof.last};if(!me.name&&!me.role)me.name=d.name}else if(prof.acc)prof=guestProf()}
+fromAcc();
+const myBadge=()=>(!FBON||!!ACC.user)&&qual(myRec());
+function edited(){if(ACC.user)ACC.setProfile({look:cleanTruck(prof.truck)});else saveProf()}
+/* 화면을 다시 그려도 입력 중이던 이름과 방 코드는 남김 */
+function refreshHome(){if(V||me.role||!document.getElementById('nm'))return;const g=i=>document.getElementById(i),nv=g('nm').value,cv=g('cd').value,f=document.activeElement&&document.activeElement.id;home();if(nv)g('nm').value=nv;g('cd').value=cv;if(f==='nm'||f==='cd')g(f).focus()}
+function loadHall(){hall=null;ACC.hall().then(x=>{hall=x},e=>{hall=ACC.errText(e)}).then(()=>{if(modal&&modal.k==='hof')showModal()})}
+/* 방장: 참가자의 왕관 뱃지를 서버의 명예의 전당에서 확인 */
+function checkBadge(p){if(!FBON)return;const u=p.uid;if(!u){p.hof=false;return}ACC.inHall(u).then(d=>{if(!G||P(p.id)!==p||p.uid!==u)return;const was=p.hof;p.hof=!!d;if(d)p.rec=cleanRec({g:p.rec.g,w:d.wins,m:d.money});if(was!==p.hof||d)sync()},()=>{})}
 
 /* ---------- 통신 ---------- */
 /* 중계 서버(MQTT over WebSocket)를 거쳐 메시지를 주고받습니다. 기기끼리 직접 연결하지 않으므로 통신망 종류의 영향을 덜 받습니다.
@@ -494,7 +510,7 @@ function apply(pid,a){const p=P(pid);if(!p)return'참가자가 아닙니다.';co
  case'again':if(!host||G.phase!=='end')return;G.deadline=null;G.forced=0;G.phase='lobby';G.round=0;G.trucks=[];G.venues=[];G.settle=null;break}}
 function view(pid){const m=P(pid);return{code:G.code,phase:G.phase,round:G.round,start:G.start,turn:G.turn,venues:G.venues,settle:G.settle,final:G.final,log:G.log.slice(-10),you:pid,host:me.pid,gid:G.gid||'',forced:G.forced||0,events:!!(G.opt&&G.opt.events),timerOn:!(G.opt&&G.opt.timer===false),limit:G.dlTotal||0,left:G.deadline?G.deadline-Date.now():null,newEv:G.newEv||null,last:G.last||null,
  trucks:G.phase==='place'?(m&&m.placed?m.placed.map((v,i)=>({id:pid+'-'+i,owner:pid,venue:v})):[]):G.trucks,
- players:G.players.map(p=>Object.assign({id:p.id,name:p.name,color:p.color,money:p.money,online:p.online,bot:!!p.bot,truck:p.truck||{},rec:p.rec||{g:0,w:0,m:0},badge:qual(p.rec),bonus:p.bonus,handN:(p.hand||[]).length,commitN:(p.committed||[]).length,ready:G.phase==='place'?!!p.placed:G.phase==='pick'?!!p.picked:false},p.id===pid?{hand:p.hand||[],committed:p.committed||[]}:{}))}}
+ players:G.players.map(p=>Object.assign({id:p.id,name:p.name,color:p.color,money:p.money,online:p.online,bot:!!p.bot,truck:p.truck||{},rec:p.rec||{g:0,w:0,m:0},badge:FBON?!!p.hof:qual(p.rec),bonus:p.bonus,handN:(p.hand||[]).length,commitN:(p.committed||[]).length,ready:G.phase==='place'?!!p.placed:G.phase==='pick'?!!p.picked:false},p.id===pid?{hand:p.hand||[],committed:p.committed||[]}:{}))}}
 function sync(){ls.set('ft_g_'+G.code,G);G.players.forEach(p=>{if(p.id!==me.pid&&link[p.id])net.send(link[p.id],{t:'state',v:view(p.id)})});V=view(me.pid);render()}
 function hostChat(pid,text){const p=P(pid);text=String(text||'').trim().slice(0,200);if(!p||!text)return;const m={name:p.name,color:p.color,text};(G.chat=G.chat||[]).push(m);if(G.chat.length>60)G.chat.shift();
  Object.keys(link).forEach(k=>net.send(link[k],{t:'chat',m}));ls.set('ft_g_'+G.code,G);addChat(m)}
@@ -507,7 +523,7 @@ function hostMsg(cid,m){if(!m||typeof m!=='object')return;
   if(!p){if(G.phase!=='lobby')return net.send(cid,{t:'err',m:'이미 시작된 게임입니다.'});if(G.players.length>=6)return net.send(cid,{t:'err',m:'방이 가득 찼습니다(최대 6명).'});
    p={id:String(m.pid),name,color:COLORS.find(c=>!G.players.some(q=>q.color===c)),money:0,hand:[],committed:[]};G.players.push(p)}
   else if(G.phase==='lobby')p.name=name;
-  p.truck=cleanTruck(m.truck);p.rec=cleanRec(m.rec);
+  p.truck=cleanTruck(m.truck);p.rec=cleanRec(m.rec);p.uid=String(m.uid||'');checkBadge(p);
   if(p.bot){p.bot=false;log(p.name+': 다시 들어와 직접 플레이합니다')}p.offAt=0;link[p.id]=cid;p.online=true;net.send(cid,{t:'chatlog',l:G.chat||[]});sync()}
  else if(m.t==='act'){const pid=Object.keys(link).find(k=>link[k]===cid);if(!pid)return;const e=apply(pid,m.a||{});if(e)net.send(cid,{t:'err',m:e});sync()}}
 function act(a){if(me.role==='host'){const e=apply(me.pid,a);if(e)toast(e);sync()}else net.send({t:'act',a})}
@@ -516,7 +532,7 @@ function act(a){if(me.role==='host'){const e=apply(me.pid,a);if(e)toast(e);sync(
 function randCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ';let s='';for(let i=0;i<4;i++)s+=A[rnd(A.length)-1];return s}
 function startHost(code,saved){me.role='host';me.code=code;status='방을 여는 중...';link={};
  G=saved||newGame(code);G.players.forEach(p=>{if(!p.bot)p.offAt=Date.now()});if(!G.opt)G.opt={events:false};if(G.deadline)arm(G.phase);if(!G.evs)G.evs=[];G.players.forEach(p=>p.online=false);
- let hp=P(me.pid);if(!hp){hp={id:me.pid,name:me.name,color:COLORS[0],money:0,hand:[],committed:[]};G.players.unshift(hp)}hp.online=true;hp.truck=cleanTruck(prof.truck);hp.rec=cleanRec(myRec());
+ let hp=P(me.pid);if(!hp){hp={id:me.pid,name:me.name,color:COLORS[0],money:0,hand:[],committed:[]};G.players.unshift(hp)}hp.online=true;hp.truck=cleanTruck(prof.truck);hp.rec=cleanRec(myRec());hp.hof=myBadge();
  clearTimeout(startHost.h);startHost.h=setTimeout(()=>{if(!V&&me.role==='host'){status='방을 열지 못했습니다. 앱 안의 미리보기 화면에서는 연결이 막힙니다. 크롬·사파리 같은 브라우저에서 직접 열고, 인터넷 연결을 확인한 뒤 다시 만들어 주세요.';home()}},28000);
  net=hostNet(code,{open(){clearTimeout(startHost.h);status='';ls.set('ft_sess',{role:'host',code,name:me.name});drawChat();sync()},msg:hostMsg,
   down(){status='중계 서버와 연결이 끊겨 다시 연결하는 중입니다. 그동안 새로 들어올 수 없습니다.';V?render():home()},
@@ -548,7 +564,7 @@ function showModal(){const el=document.getElementById('modal');if(!modal){el.sty
  if(modal.k==='tour'){const s=TOUR[modal.i];h=`<div class="sub">규칙 익히기 ${modal.i+1} / ${TOUR.length}</div><h2 style="font-size:22px;margin-top:4px">${s[0]}</h2>${s[1]}<div class="row" style="justify-content:space-between;margin-top:14px"><button class="ghost" data-a="tourPrev" ${modal.i?'':'disabled'}>이전</button><button data-a="${modal.i<TOUR.length-1?'tourNext':'closeM'}">${modal.i<TOUR.length-1?'다음':'닫기'}</button></div>`}
  else if(modal.k==='leave'){const host=me.role==='host';h=`<h2 style="font-size:22px">${host?'방을 닫을까요?':'게임에서 나갈까요?'}</h2><p>${host?'방장이 나가면 방이 닫히고 모든 참가자의 게임이 끝납니다.':'나가면 남은 게임은 AI가 내 자리에서 대신 플레이합니다. 같은 기기에서 같은 방 코드로 다시 들어오면 자리를 되찾습니다.'}</p><div class="row"><button data-a="leaveOk" style="background:var(--r);box-shadow:0 3px 0 #b9432a">${host?'방 닫고 나가기':'나가기'}</button><button class="ghost" data-a="closeM">계속하기</button></div>`}
  else if(modal.k==='truck'){const t=prof.truck,sw=(k,list)=>list.map(v=>`<button class="sw ${t[k]===v?'on':''}" data-a="tset" data-k="${k}" data-v="${v}" style="background:${v}" aria-label="${v}"></button>`).join('');
-  h=`<h2 style="font-size:22px">트럭 꾸미기</h2><div style="text-align:center"><span class="truck" style="width:170px">${truckSvg(COLORS[0],[...(me.name||'나')][0],0,t,qual(myRec()))}</span></div>
+  h=`<h2 style="font-size:22px">트럭 꾸미기</h2><div style="text-align:center"><span class="truck" style="width:170px">${truckSvg(COLORS[0],[...(me.name||'나')][0],0,t,myBadge())}</span></div>
   <h2 style="margin-top:10px">차체 색</h2><div class="row">${sw('c',['#e4572e','#2b86c5','#3aa35d','#9b59c6','#d79a00','#5b6785','#e05a8a','#1f7a8c','#8a5a3c','#2b2a33','#f2a7b5','#8fd3c8'])}<input type="color" id="tcol" value="${t.c||'#e4572e'}" style="width:44px;padding:0;height:36px" aria-label="직접 고르기"></div>
   <h2 style="margin-top:10px">차양 줄무늬</h2><div class="row">${sw('a',['#ef5d3b','#2b86c5','#3aa35d','#9b59c6','#d79a00','#2b2a33','#e05a8a'])}</div>
   <h2 style="margin-top:10px">바퀴</h2><div class="row">${sw('w',['#2b2a33','#7b808b','#8a5a3c','#d9a10f','#b03a2e'])}</div>
@@ -558,9 +574,10 @@ function showModal(){const el=document.getElementById('modal');if(!modal){el.sty
   <div class="row"><button data-a="closeM">완료</button><button class="ghost" data-a="treset">처음으로 되돌리기</button></div>`}
  else if(modal.k==='stats'){const st=prof.stats;h=`<h2 style="font-size:22px">내 전적</h2><div class="ex">게임 ${st.games}판 · 1등 ${st.wins}회${st.games?' (승률 '+Math.round(st.wins/st.games*100)+'%)':''} · 누적 ${st.money}원${st.games?' · 판당 평균 '+Math.round(st.money/st.games)+'원':''}</div>
   ${prof.hist.length?`<table><tr><th>날짜</th><th class="n">순위</th><th class="n">인원</th><th class="n">번 돈</th></tr>${prof.hist.map(x=>`<tr><td>${new Date(x.d).toLocaleDateString('ko-KR')}</td><td class="n">${x.r}등</td><td class="n">${x.n}명</td><td class="n">${x.m}원</td></tr>`).join('')}</table>`:'<p class="sub">아직 끝까지 마친 게임이 없습니다. 5라운드를 모두 마친 게임만 기록됩니다.</p>'}
-  <h2 style="margin-top:14px">다른 기기로 옮기기</h2><p class="sub">전적과 트럭은 이 기기의 브라우저에 저장됩니다. 아래 코드를 복사해 다른 기기의 같은 화면에 붙여 넣으면 그대로 옮겨집니다.</p>
+  ${ACC.user?`<p class="sub">전적은 계정 ${esc(ACC.user.id)}에 저장됩니다.${ACC.wait?' '+esc(ACC.wait):''}</p><div class="row" style="margin-top:12px"><button data-a="closeM">닫기</button></div>`:`<h2 style="margin-top:14px">다른 기기로 옮기기</h2><p class="sub">전적과 트럭은 이 기기의 브라우저에 저장됩니다. 아래 코드를 복사해 다른 기기의 같은 화면에 붙여 넣으면 그대로 옮겨집니다.</p>
   <textarea id="pcode" rows="3" style="width:100%;font:12px monospace" readonly>${esc(exportProf())}</textarea><div class="row" style="margin-top:6px"><button class="ghost" data-a="pcopy">코드 복사</button></div>
-  <textarea id="pin" rows="2" style="width:100%;font:12px monospace;margin-top:8px" placeholder="다른 기기에서 복사한 코드를 붙여 넣기"></textarea><div class="row" style="margin-top:6px"><button class="ghost" data-a="pimport">이 코드로 불러오기</button><button data-a="closeM">닫기</button></div>`}
+  <textarea id="pin" rows="2" style="width:100%;font:12px monospace;margin-top:8px" placeholder="다른 기기에서 복사한 코드를 붙여 넣기"></textarea><div class="row" style="margin-top:6px"><button class="ghost" data-a="pimport">이 코드로 불러오기</button><button data-a="closeM">닫기</button></div>`}`}
+ else if(modal.k==='hof'&&FBON){const L=Array.isArray(hall)?hall:null;h=`<h2 style="font-size:22px">명예의 전당</h2><p class="sub">조건: 누적 1000원 이상 또는 1등 10회 이상. 계정이 있는 모든 이용자 가운데 조건을 채운 사람이 누적 금액 순으로 100명까지 올라옵니다.</p>${L?(L.length?`<table>${L.map((x,i)=>`<tr><td class="n">${i+1}</td><td style="width:80px"><span class="truck" style="width:70px">${truckSvg(COLORS[0],[...x.name][0]||'?',0,cleanTruck(x.look),true)}</span></td><td><b class="jua">${esc(x.name)}${x.me?' (나)':''}</b><div class="sub">1등 ${x.wins}회 · 누적 ${x.money}원</div></td></tr>`).join('')}</table>`:'<p>아직 아무도 없습니다.</p>'):`<p>${hall?esc(hall):'불러오는 중...'}</p>`}<div class="row" style="margin-top:12px"><button data-a="closeM">닫기</button></div>`}
  else if(modal.k==='hof'){const hof=ls.get('ft_hof')||{},list=Object.keys(hof).map(k=>hof[k]);if(qual(myRec()))list.push({name:(me.name||'나')+' (나)',w:prof.stats.wins,m:prof.stats.money,truck:prof.truck,color:COLORS[0]});list.sort((a,b)=>b.m-a.m);
   h=`<h2 style="font-size:22px">명예의 전당</h2><p class="sub">조건: 누적 1000원 이상 또는 1등 10회 이상. 나와, 이 기기에서 같은 방에 있었던 사람 중 조건을 채운 사람이 올라옵니다.</p>
   ${list.length?`<table>${list.map(x=>`<tr><td style="width:80px"><span class="truck" style="width:70px">${truckSvg(HEX.test(x.color)?x.color:COLORS[0],[...String(x.name)][0]||'?',0,cleanTruck(x.truck),true)}</span></td><td><b class="jua">${esc(x.name)}</b><div class="sub">1등 ${+x.w||0}회 · 누적 ${+x.m||0}원</div></td></tr>`).join('')}</table>`:'<p>아직 아무도 없습니다.</p>'}<div class="row" style="margin-top:12px"><button data-a="closeM">닫기</button></div>`}
@@ -583,8 +600,8 @@ function home(){const s=ls.get('ft_sess');
  ${status?`<div class="banner" id="st">${esc(status)}</div>`:''}
  <div class="hero"><svg viewBox="0 0 300 132" preserveAspectRatio="xMidYMid slice">${SCENE[20]}</svg></div>
  <div class="box">${LEARN}</div>
- <div class="box"><h2>내 프로필</h2><div class="row"><span class="truck" style="width:96px">${truckSvg(COLORS[0],[...(me.name||(s&&s.name)||'나')][0],0,prof.truck,qual(myRec()))}</span><div><div>게임 ${prof.stats.games}판 · 1등 ${prof.stats.wins}회 · 누적 ${prof.stats.money}원</div><div class="sub">${qual(myRec())?'명예의 전당에 올랐습니다. 트럭에 왕관 뱃지가 달립니다.':`명예의 전당까지: 누적 ${Math.max(0,1000-prof.stats.money)}원 또는 1등 ${Math.max(0,10-prof.stats.wins)}회`}</div></div></div>
- <div class="row" style="margin-top:10px"><button class="ghost" data-a="truckEd">트럭 꾸미기</button><button class="ghost" data-a="stats">전적 보기</button><button class="ghost" data-a="hof">명예의 전당</button></div></div>
+ <div class="box"><h2>내 프로필</h2><div class="row"><span class="truck" style="width:96px">${truckSvg(COLORS[0],[...(me.name||(s&&s.name)||'나')][0],0,prof.truck,myBadge())}</span><div><div>게임 ${prof.stats.games}판 · 1등 ${prof.stats.wins}회 · 누적 ${prof.stats.money}원</div><div class="sub">${FBON&&!ACC.user?'로그인하면 어느 기기에서든 전적이 이어지고 명예의 전당에 오를 수 있습니다.':qual(myRec())?'명예의 전당에 올랐습니다. 트럭에 왕관 뱃지가 달립니다.':`명예의 전당까지: 누적 ${Math.max(0,1000-prof.stats.money)}원 또는 1등 ${Math.max(0,10-prof.stats.wins)}회`}</div>${ACC.user?`<div class="sub">계정: <b>${esc(ACC.user.id)}</b>${ACC.wait?' · '+esc(ACC.wait):''}</div>`:''}</div></div>
+ <div class="row" style="margin-top:10px"><button class="ghost" data-a="truckEd">트럭 꾸미기</button><button class="ghost" data-a="stats">전적 보기</button><button class="ghost" data-a="hof">명예의 전당</button>${ACC.user?'<button class="ghost" data-a="accM" data-m="me">내 계정</button>':''}</div>${FBON&&!ACC.user?'<div class="row" style="margin-top:10px"><button data-a="accM" data-m="up">계정 만들기</button><button class="ghost" data-a="accM" data-m="in">로그인</button></div>':''}</div>
  <div class="box"><h2>이름</h2><input id="nm" maxlength="10" placeholder="닉네임 (최대 10자)" value="${esc(me.name||(s&&s.name)||'')}"></div>
  <div class="box"><h2>방 만들기</h2><div class="sub">방장이 되어 방 코드를 친구들에게 알려 줍니다. 방장 화면은 게임 내내 열어 두어야 합니다.</div><div class="row" style="margin-top:8px"><button data-a="create">새 방 만들기</button></div></div>
  <div class="box"><h2>방 입장</h2><div class="row"><input id="cd" maxlength="4" placeholder="방 코드 4글자" style="flex:1;min-width:140px;text-transform:uppercase"><button data-a="join">입장</button></div></div>
@@ -701,8 +718,8 @@ function exportProf(){try{return btoa(unescape(encodeURIComponent(JSON.stringify
 function importProf(code){try{const o=JSON.parse(decodeURIComponent(escape(atob(String(code).trim()))));if(!o||!o.stats)return false;const n=x=>Math.max(0,Math.floor(+x||0));
   prof={truck:cleanTruck(o.truck),stats:{games:n(o.stats.games),wins:n(o.stats.wins),money:n(o.stats.money)},hist:Array.isArray(o.hist)?o.hist.slice(0,30).map(x=>({d:n(x.d),r:n(x.r),n:n(x.n),m:n(x.m)})):[]};saveProf();
   if(typeof o.id==='string'&&/^p[a-z0-9]{4,12}$/.test(o.id)&&!me.role){me.pid=o.id;if(!LOCAL)ls.set('ft_pid',me.pid)}if(typeof o.name==='string')me.name=o.name.slice(0,10);return true}catch(e){return false}}
-document.addEventListener('input',e=>{if(e.target.id==='tchar'){const v=e.target.value.trim();if(v)prof.truck.t=[...v][0];else delete prof.truck.t;saveProf();clearTimeout(pushProfile.h);pushProfile.h=setTimeout(()=>{pushProfile();if(!V)home()},500);const pv=document.querySelector('#modal .truck');if(pv)pv.innerHTML=truckSvg(COLORS[0],[...(me.name||'나')][0],0,prof.truck,qual(myRec()))}
- else if(e.target.id==='tcol'){prof.truck.c=e.target.value;saveProf();const pv=document.querySelector('#modal .truck');if(pv)pv.innerHTML=truckSvg(COLORS[0],[...(me.name||'나')][0],0,prof.truck,qual(myRec()));clearTimeout(pushProfile.h);pushProfile.h=setTimeout(()=>{pushProfile();if(!V)home()},500)}});
+document.addEventListener('input',e=>{if(e.target.id==='tchar'){const v=e.target.value.trim();if(v)prof.truck.t=[...v][0];else delete prof.truck.t;edited();clearTimeout(pushRoom.h);pushRoom.h=setTimeout(()=>{pushRoom();if(!V)home()},500);const pv=document.querySelector('#modal .truck');if(pv)pv.innerHTML=truckSvg(COLORS[0],[...(me.name||'나')][0],0,prof.truck,myBadge())}
+ else if(e.target.id==='tcol'){prof.truck.c=e.target.value;edited();const pv=document.querySelector('#modal .truck');if(pv)pv.innerHTML=truckSvg(COLORS[0],[...(me.name||'나')][0],0,prof.truck,myBadge());clearTimeout(pushRoom.h);pushRoom.h=setTimeout(()=>{pushRoom();if(!V)home()},500)}});
 
 /* ---------- 채팅 ---------- */
 let chat=[],chatOpen=ls.get('ft_chatOpen')===true,unread=0,chatPos=ls.get('ft_chatPos');
@@ -732,9 +749,10 @@ document.addEventListener('click',e=>{
   if(k==='evInfo'){modal={k:'ev',e:A.dataset.e};return showModal()}
   if(k==='tourNext'||k==='tourPrev'){modal.i+=k==='tourNext'?1:-1;return showModal()}
   if(k==='closeM'){modal=null;showModal();if(!V)home();return}
-  if(k==='truckEd'||k==='stats'||k==='hof'){const nm=document.getElementById('nm');if(nm&&nm.value.trim())me.name=nm.value.trim().slice(0,10);modal={k:k==='truckEd'?'truck':k};return showModal()}
-  if(k==='tset'){prof.truck[A.dataset.k]=A.dataset.v;prof.truck=cleanTruck(prof.truck);if(A.dataset.v==='none')delete prof.truck.d;saveProf();showModal();return pushProfile()}
-  if(k==='treset'){prof.truck={};saveProf();showModal();return pushProfile()}
+  if(k==='truckEd'||k==='stats'||k==='hof'){const nm=document.getElementById('nm');if(nm&&nm.value.trim())me.name=nm.value.trim().slice(0,10);modal={k:k==='truckEd'?'truck':k};if(k==='hof'&&FBON)loadHall();return showModal()}
+  if(k==='accM'){if(me.role)return;const nm=document.getElementById('nm');if(nm&&nm.value.trim())me.name=nm.value.trim().slice(0,10);return ACC.dialog(A.dataset.m,ACC.user?null:Object.assign({name:me.name,look:prof.truck,hist:prof.hist},prof.stats))}
+  if(k==='tset'){prof.truck[A.dataset.k]=A.dataset.v;prof.truck=cleanTruck(prof.truck);if(A.dataset.v==='none')delete prof.truck.d;edited();showModal();return pushRoom()}
+  if(k==='treset'){prof.truck={};edited();showModal();return pushRoom()}
   if(k==='pcopy'){const t=document.getElementById('pcode');try{navigator.clipboard.writeText(t.value).then(()=>toast('코드를 복사했습니다.'),()=>{t.select();toast('코드를 길게 눌러 복사하세요.')})}catch(e){t.select()}return}
   if(k==='pimport'){if(me.role)return toast('방에서 나간 뒤에 불러올 수 있습니다.');if(importProf(document.getElementById('pin').value)){toast('프로필을 불러왔습니다.');showModal();home();showModal()}else toast('코드가 올바르지 않습니다.');return}
   if(k==='leave'){modal={k:'leave'};return showModal()}
@@ -743,7 +761,7 @@ document.addEventListener('click',e=>{
   if(k==='leaveOk'){modal=null;showModal();return doLeave()}
   if(k==='help'){help=!help;ls.set('ft_help',help);return render()}
   if(k==='peek'){peek=!peek;return render()}
-  if(k==='create'||k==='join'||k==='resume'){const s=ls.get('ft_sess');const nmv=(document.getElementById('nm').value||'').trim().slice(0,10);if(!nmv)return toast('이름을 입력하세요.');me.name=nmv;
+  if(k==='create'||k==='join'||k==='resume'){const s=ls.get('ft_sess');const nmv=(document.getElementById('nm').value||'').trim().slice(0,10);if(!nmv)return toast('이름을 입력하세요.');me.name=nmv;if(ACC.user)ACC.setProfile({name:nmv});
    if(!LOCAL&&typeof mqtt==='undefined'&&typeof Peer==='undefined')return toast('통신 모듈을 불러오지 못했습니다. 인터넷 연결을 확인하세요.');
    if(k==='create')startHost(randCode());
    else if(k==='join'){const cd=(document.getElementById('cd').value||'').trim().toUpperCase();if(cd.length!==4)return toast('방 코드 4글자를 입력하세요.');startClient(cd)}

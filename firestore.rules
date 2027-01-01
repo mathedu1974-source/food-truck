@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function own(uid) { return request.auth != null && request.auth.uid == uid; }
+    function known(game) {
+      return game in ['food-truck', 'gang-of-dice', 'saboteur', 'fog-harbour-night'];
+    }
+    // 명예의 전당 조건: 1등 10회 이상, 푸드트럭은 누적 1000원 이상도 인정
+    function qual(game, d) { return d.w >= 10 || (game == 'food-truck' && d.m >= 1000); }
+    function shape(game, d) {
+      return d.keys().hasOnly(['name','look','g','w','m','hist','last','gt'])
+        && d.keys().hasAll(['name','look','g','w','m','hist','last','gt'])
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 20
+        && d.look is string && d.look.size() <= 300
+        && d.hist is string && d.hist.size() <= 4000
+        && d.last is string && d.last.size() <= 40
+        && d.g is int && d.w is int && d.m is int
+        && d.w >= 0 && d.w <= d.g && d.m >= 0
+        && (game == 'food-truck' || d.m == 0)
+        && d.gt is timestamp;
+    }
+    // 이름과 꾸미기만 바꾸는 경우: 전적은 그대로여야 함
+    function sameRecord(a, b) {
+      return b.diff(a).affectedKeys().hasOnly(['name','look']);
+    }
+    // 게임 한 판을 더하는 경우: 1분에 한 판, 한 판에 최대 300원
+    function oneGame(a, b) {
+      return b.g == a.g + 1
+        && (b.w == a.w || b.w == a.w + 1)
+        && b.m >= a.m && b.m <= a.m + 300
+        && b.last != a.last
+        && b.gt == request.time
+        && request.time > a.gt + duration.value(60, 's');
+    }
+    match /users/{uid}/games/{game} {
+      allow get: if own(uid);
+      allow create: if own(uid) && known(game) && shape(game, request.resource.data)
+        && request.resource.data.gt == request.time
+        && request.resource.data.g <= 100
+        && !qual(game, request.resource.data);
+      allow update: if own(uid) && shape(game, request.resource.data)
+        && (sameRecord(resource.data, request.resource.data)
+            || oneGame(resource.data, request.resource.data));
+      allow delete: if own(uid);
+    }
+    match /halls/{game}/top/{uid} {
+      function mine() { return getAfter(/databases/$(db)/documents/users/$(uid)/games/$(game)).data; }
+      allow get: if true;
+      allow list: if request.query.limit <= 100;
+      allow create, update: if own(uid) && known(game)
+        && request.resource.data.keys().hasOnly(['name','look','w','m'])
+        && qual(game, request.resource.data)
+        && existsAfter(/databases/$(db)/documents/users/$(uid)/games/$(game))
+        && mine().name == request.resource.data.name
+        && mine().look == request.resource.data.look
+        && mine().w == request.resource.data.w
+        && mine().m == request.resource.data.m;
+      allow delete: if own(uid);
+    }
+  }
+}

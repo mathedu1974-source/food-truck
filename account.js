@@ -5,10 +5,10 @@
 "use strict";
 const CONFIG={key:'AIzaSyCvrq-6r6odF_fZwHBK5KZ_OJMWj3bO66w',pid:'boardgame-night-ab894'};
 const ON=!!(CONFIG.key&&CONFIG.pid),DOM='@food-truck.example.com',ROOT='projects/'+CONFIG.pid+'/databases/(default)/documents';
-const GAMES={'food-truck':'푸드트럭 눈치대전','gang-of-dice':'갱 오브 다이스',saboteur:'사보타지','fog-harbour-night':'안개항의 밤',minivilles:'미니빌',poker:'포커',blackjack:'블랙잭',yutnori:'윷놀이',catan:'구름섬 개척기',seotda:'섯다',gostop:'고스톱','cake-cut':'케이크 정확하게 자르기'};
+const GAMES={'food-truck':'푸드트럭 눈치대전','gang-of-dice':'갱 오브 다이스',saboteur:'사보타지','fog-harbour-night':'안개항의 밤',minivilles:'미니빌',poker:'포커',blackjack:'블랙잭',yutnori:'윷놀이',catan:'구름섬 개척기',seotda:'섯다',gostop:'고스톱','cake-cut':'케이크 정확하게 자르기','murder-mystery':'머더미스터리'};
 /* 승점 = 게임 가중치(1~10) x 승리의 크기 q / 4. q는 이길 때마다 사람 상대 x 4 + AI 상대이고, 사람 상대가 없으면 0입니다.
    가중치는 여기만 바꾸면 지난 승리까지 새 값으로 계산됩니다. */
-const WEIGHTS={'food-truck':3,'gang-of-dice':2,saboteur:2,'fog-harbour-night':1,minivilles:3,poker:3,blackjack:1,yutnori:2,catan:5,seotda:1,gostop:2,'cake-cut':2};
+const WEIGHTS={'food-truck':3,'gang-of-dice':2,saboteur:2,'fog-harbour-night':1,minivilles:3,poker:3,blackjack:1,yutnori:2,catan:5,seotda:1,gostop:2,'cake-cut':2,'murder-mystery':4};
 const weight=g=>WEIGHTS[g]||1;
 /* q를 저장하기 전의 승리는 사람 한 명을 이긴 것(4)으로 봄 */
 const qOf=d=>typeof d.q==='number'?d.q:d.w*4;
@@ -20,7 +20,8 @@ function badges(game,rec){const r=rec||{},L=[['first','첫 출전','게임 1판�
  if(game==='food-truck')L.push(['rich','천 원의 주인','누적 1000원 벌기','money',1000]);
  return L.map(x=>({id:x[0],title:x[1],desc:x[2],got:int(r[x[3]])>=x[4],now:Math.min(x[4],int(r[x[3]])),goal:x[4]}))}
 const PHOTO=/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/,photoOk=s=>typeof s==='string'&&s.length<=40000&&PHOTO.test(s)?s:'';
-const cutName=s=>[...String(s||'').trim()].slice(0,10).join('');
+/* 별명은 20자까지. 보호 규칙의 글자 수와 같게 세므로 이모지는 보통 2자이고, 반으로 잘리지 않음 */
+const cutName=s=>{let o='';for(const c of String(s||'').trim()){if(o.length+c.length>20)break;o+=c}return o.trim()};
 /* 고른 사진을 가운데 기준 정사각형 160x160 JPEG로 줄임 */
 async function shrink(file){const url=URL.createObjectURL(file);try{const im=new Image();await new Promise((ok,no)=>{im.onload=ok;im.onerror=()=>no(Object.assign(new Error('IMAGE'),{code:'IMAGE'}));im.src=url});
   const k=Math.min(im.naturalWidth,im.naturalHeight),cv=document.createElement('canvas');cv.width=cv.height=160;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,160,160);g.drawImage(im,(im.naturalWidth-k)/2,(im.naturalHeight-k)/2,k,k,0,0,160,160);
@@ -140,7 +141,7 @@ function open(opt){
   const F=(l,n,t,ac,x)=>`<label><span class="s">${l}</span><input name="${n}" type="${t}" autocomplete="${ac}" ${x||''}></label>`,ID=F('아이디 (영문 소문자·숫자·밑줄 4~16자)','aid','text','username','maxlength="16" autocapitalize="none" spellcheck="false"');
   const form=(b,t,r)=>`<form>${b}<p class="e" role="alert"></p><button type="submit" class="${r||''}">${t}</button><button type="button" class="g" data-x="close">닫기</button></form>`;
   const has=guest&&guest.games;
-  const H={up:`<h2>계정 만들기</h2><p class="s">계정 하나로 모든 게임의 전적이 저장되고, 어느 기기에서든 이어집니다. 별명, 사진, 게임별 판 수와 승리 수는 순위표에서 다른 사람에게 보입니다.${has?' 이 기기에 쌓인 전적도 함께 옮깁니다(누적 999원, 1등 9회까지).':''}</p>`+form(ID+F('별명 (최대 10자, 다른 사람에게 보입니다)','nick','text','nickname','maxlength="10" value="'+esc((guest&&guest.name)||'')+'"')+F('비밀번호 (6자 이상)','pw','password','new-password')+F('비밀번호 확인','pw2','password','new-password')+'<p class="s">이메일을 받지 않으므로 <b>비밀번호를 잊으면 찾을 수 없습니다.</b> 다른 곳에서 쓰지 않는 비밀번호를 정해 적어 두세요.</p>','계정 만들기')+'<p class="s">이미 계정이 있다면 <button type="button" class="g" data-x="in">로그인</button></p>',
+  const H={up:`<h2>계정 만들기</h2><p class="s">계정 하나로 모든 게임의 전적이 저장되고, 어느 기기에서든 이어집니다. 별명, 사진, 게임별 판 수와 승리 수는 순위표에서 다른 사람에게 보입니다.${has?' 이 기기에 쌓인 전적도 함께 옮깁니다(누적 999원, 1등 9회까지).':''}</p>`+form(ID+F('별명 (최대 20자, 다른 사람에게 보입니다)','nick','text','nickname','maxlength="20" value="'+esc((guest&&guest.name)||'')+'"')+F('비밀번호 (6자 이상)','pw','password','new-password')+F('비밀번호 확인','pw2','password','new-password')+'<p class="s">이메일을 받지 않으므로 <b>비밀번호를 잊으면 찾을 수 없습니다.</b> 다른 곳에서 쓰지 않는 비밀번호를 정해 적어 두세요.</p>','계정 만들기')+'<p class="s">이미 계정이 있다면 <button type="button" class="g" data-x="in">로그인</button></p>',
    in:'<h2>로그인</h2>'+form(ID+F('비밀번호','pw','password','current-password'),'로그인')+'<p class="s">계정이 없다면 <button type="button" class="g" data-x="up">계정 만들기</button></p>',
    me:user?`<h2>내 계정</h2><p>아이디 <b>${esc(user.id)}</b></p><button type="button" class="g" data-x="pw">비밀번호 바꾸기</button><button type="button" class="g" data-x="out">로그아웃</button><button type="button" class="g" data-x="del">계정 삭제</button><p><button type="button" data-x="close">닫기</button></p>`:'',
    pw:'<h2>비밀번호 바꾸기</h2>'+form(F('지금 비밀번호','pw','password','current-password')+F('새 비밀번호 (6자 이상)','npw','password','new-password'),'바꾸기'),
@@ -170,5 +171,5 @@ function open(opt){
   record,get data(){return c?{name:c.name,look:jp(c.look,{}),games:c.g,wins:c.w,money:c.m,hist:c.hist,badges:badges(game,{games:c.g,wins:c.w,money:c.m}),pending:c.pend.length,inHall:qual(game,c.w,c.m)}:null},
   get profile(){return pf?{nick:pf.nick,photo:pf.photo}:null},saveProfile,profileOf,
   setProfile,sync,hall,ranking,inHall,allRecords,dialog,signUp,signIn,signOut,changePassword,remove,errText}}
-window.BGAccount={on:ON,games:GAMES,badges,weights:WEIGHTS,open};
+window.BGAccount={on:ON,games:GAMES,badges,weights:WEIGHTS,cutName,open};
 })();

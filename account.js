@@ -5,10 +5,10 @@
 "use strict";
 const CONFIG={key:'AIzaSyCvrq-6r6odF_fZwHBK5KZ_OJMWj3bO66w',pid:'boardgame-night-ab894'};
 const ON=!!(CONFIG.key&&CONFIG.pid),DOM='@food-truck.example.com',ROOT='projects/'+CONFIG.pid+'/databases/(default)/documents';
-const GAMES={'food-truck':'푸드트럭 눈치대전','gang-of-dice':'갱 오브 다이스',saboteur:'사보타지','fog-harbour-night':'안개항의 밤',minivilles:'미니빌',poker:'포커',blackjack:'블랙잭',yutnori:'윷놀이',catan:'구름섬 개척기',seotda:'섯다',gostop:'고스톱','cake-cut':'케이크 정확하게 자르기','murder-mystery':'머더미스터리'};
+const GAMES={'food-truck':'푸드트럭 눈치대전','gang-of-dice':'갱 오브 다이스',saboteur:'사보타지','fog-harbour-night':'안개항의 밤',minivilles:'미니빌',poker:'포커',blackjack:'블랙잭',yutnori:'윷놀이',catan:'구름섬 개척기',seotda:'섯다',gostop:'고스톱','cake-cut':'케이크 정확하게 자르기','murder-mystery':'머더미스터리','head-soccer':'헤드사커',omok:'오목',chess:'체스'};
 /* 승점 = 게임 가중치(1~10) x 승리의 크기 q / 4. q는 이길 때마다 사람 상대 x 4 + AI 상대이고, 사람 상대가 없으면 0입니다.
    가중치는 여기만 바꾸면 지난 승리까지 새 값으로 계산됩니다. */
-const WEIGHTS={'food-truck':3,'gang-of-dice':2,saboteur:2,'fog-harbour-night':1,minivilles:3,poker:3,blackjack:1,yutnori:2,catan:5,seotda:1,gostop:2,'cake-cut':2,'murder-mystery':4};
+const WEIGHTS={'food-truck':3,'gang-of-dice':2,saboteur:2,'fog-harbour-night':1,minivilles:3,poker:3,blackjack:1,yutnori:2,catan:5,seotda:1,gostop:2,'cake-cut':2,'murder-mystery':4,'head-soccer':1,omok:2,chess:3};
 const weight=g=>WEIGHTS[g]||1;
 /* q를 저장하기 전의 승리는 사람 한 명을 이긴 것(4)으로 봄 */
 const qOf=d=>typeof d.q==='number'?d.q:d.w*4;

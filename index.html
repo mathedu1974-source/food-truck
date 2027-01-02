@@ -288,7 +288,7 @@ function bgmStart(){bgmStop();if(bgmI<0)return;const a=actx();if(!a)return;bgmG=
 addEventListener('pointerdown',()=>{ac();if(bgmI>=0&&!bgmTimer)bgmStart()},{passive:true});
 
 /* ---------- 전역 상태 ---------- */
-let G=null,V=null,net=null,ui={},uiKey='',status='',link={},modal=null,help=ls.get('ft_help')!==false,prevS=null,seenSeq=null,peek=false;
+let G=null,V=null,net=null,ui={},uiKey='',status='',link={},watchers={},modal=null,help=ls.get('ft_help')!==false,prevS=null,seenSeq=null,peek=false;
 const ss={get(k){try{return sessionStorage.getItem(k)}catch(e){return null}},set(k,v){try{sessionStorage.setItem(k,v)}catch(e){}}};
 const me={pid:ss.get('ft_pid_tab')||ls.get('ft_pid')||('p'+Math.random().toString(36).slice(2,10)),name:'',role:'',code:''};
 if(LOCAL){me.pid='p'+Math.random().toString(36).slice(2,10)}else ls.set('ft_pid',me.pid);
@@ -493,7 +493,8 @@ function botDo(p){
   p.committed.splice(p.committed.indexOf(bc),1);advanceFrom(G.turn+1)}}
 function botPending(){if(G.phase==='place')return G.players.find(p=>p.bot&&!p.placed);if(G.phase==='pick')return G.players.find(p=>p.bot&&!p.picked);if(G.phase==='act'){const p=G.players[G.turn];return p&&p.bot?p:null}return null}
 let botAt=0;
-setInterval(()=>{if(me.role!=='host'||!G||G.phase==='lobby'||G.phase==='end')return;const now=Date.now();let ch=false;
+setInterval(()=>{if(me.role==='host'&&net&&window.hubOpen!==true&&Object.keys(watchers).length){toWatch({t:'nowatch',end:1,m:'방이 비공개로 바뀌어 관전이 끝났습니다.'});watchers={};watchCount()}
+ if(me.role!=='host'||!G||G.phase==='lobby'||G.phase==='end')return;const now=Date.now();let ch=false;
  G.players.forEach(p=>{if(!p.online&&!p.bot&&p.id!==me.pid&&p.offAt&&now-p.offAt>15000){p.bot=true;log(p.name+': 접속이 끊겨 AI가 대신 플레이합니다');ch=true}});
  const bp=botPending();
  if(!bp)botAt=0;else if(!botAt)botAt=now+(G.phase==='act'?2600:1500);else if(now>botAt){botAt=0;botDo(bp);ch=true}
@@ -512,13 +513,27 @@ function apply(pid,a){const p=P(pid);if(!p)return'참가자가 아닙니다.';co
  case'force':if(!host)return;force();break;
  case'end':if(!host||G.phase==='lobby'||G.phase==='end')return;log('방장이 게임을 강제 종료했습니다');finish(true);break;
  case'again':if(!host||G.phase!=='end')return;G.deadline=null;G.forced=0;G.phase='lobby';G.round=0;G.trucks=[];G.venues=[];G.settle=null;break}}
-function view(pid){const m=P(pid);return{code:G.code,phase:G.phase,round:G.round,start:G.start,turn:G.turn,venues:G.venues,settle:G.settle,final:G.final,log:G.log.slice(-10),you:pid,host:me.pid,gid:G.gid||'',forced:G.forced||0,events:!!(G.opt&&G.opt.events),timerOn:!(G.opt&&G.opt.timer===false),limit:G.dlTotal||0,left:G.deadline?G.deadline-Date.now():null,newEv:G.newEv||null,last:G.last||null,
+function view(pid){const m=P(pid);return{code:G.code,phase:G.phase,round:G.round,start:G.start,turn:G.turn,venues:G.venues,settle:G.settle,final:G.final,log:G.log.slice(-10),you:pid,host:me.pid,gid:G.gid||'',forced:G.forced||0,events:!!(G.opt&&G.opt.events),timerOn:!(G.opt&&G.opt.timer===false),limit:G.dlTotal||0,watchN:Object.keys(watchers).length,left:G.deadline?G.deadline-Date.now():null,newEv:G.newEv||null,last:G.last||null,
  trucks:G.phase==='place'?(m&&m.placed?m.placed.map((v,i)=>({id:pid+'-'+i,owner:pid,venue:v})):[]):G.trucks,
  players:G.players.map(p=>Object.assign({id:p.id,name:p.name,color:p.color,money:p.money,online:p.online,bot:!!p.bot,truck:p.truck||{},rec:p.rec||{g:0,w:0,m:0},badge:FBON?!!p.hof:qual(p.rec),bonus:p.bonus,handN:(p.hand||[]).length,commitN:(p.committed||[]).length,ready:G.phase==='place'?!!p.placed:G.phase==='pick'?!!p.picked:false},p.id===pid?{hand:p.hand||[],committed:p.committed||[]}:{}))}}
-function sync(){ls.set('ft_g_'+G.code,G);G.players.forEach(p=>{if(p.id!==me.pid&&link[p.id])net.send(link[p.id],{t:'state',v:view(p.id)})});V=view(me.pid);render()}
+/* 관전자에게는 공개된 상태만 보냅니다. 참가자 번호(pid)를 알면 그 자리로 들어올 수 있으므로 번호도 바꿔서 보냅니다. */
+function watchView(){const v=JSON.parse(JSON.stringify(view(null))),al=id=>id==null?id:'w'+G.players.findIndex(p=>p.id===id);
+ v.you='';v.watch=true;v.host=al(v.host);v.players.forEach((p,i)=>{p.id='w'+i;if(v.phase==='pick'){p.handN+=p.commitN;p.commitN=0}});v.trucks.forEach(t=>{t.id=al(t.owner)+'-'+t.id.split('-').pop();t.owner=al(t.owner)});
+ v.venues.forEach(x=>{x.extraTo=al(x.extraTo);x.solo=x.solo.map(al)});if(v.final)v.final=v.final.map(al);if(v.last)v.last.pid=al(v.last.pid);
+ if(v.settle){const g={};for(const k in v.settle.gain)g[al(k)]=v.settle.gain[k];v.settle={rows:v.settle.rows,gain:g}}return v}
+const MAXW=12;
+function toWatch(m){Object.keys(watchers).forEach(c=>net.send(c,m))}
+function setWn(n){if(V)V.watchN=n;const e=document.getElementById('wn');if(e)e.textContent=n?' · 관전 '+n+'명':''}
+function watchCount(){const n=Object.keys(watchers).length;Object.keys(link).forEach(k=>net.send(link[k],{t:'wn',n}));toWatch({t:'wn',n});setWn(n)}
+function dropWatch(cid){if(!watchers[cid])return false;delete watchers[cid];watchCount();return true}
+function sync(){ls.set('ft_g_'+G.code,G);G.players.forEach(p=>{if(p.id!==me.pid&&link[p.id])net.send(link[p.id],{t:'state',v:view(p.id)})});if(Object.keys(watchers).length)toWatch({t:'state',v:watchView()});V=view(me.pid);render()}
 function hostChat(pid,text){const p=P(pid);text=String(text||'').trim().slice(0,200);if(!p||!text)return;const m={name:p.name,color:p.color,text};(G.chat=G.chat||[]).push(m);if(G.chat.length>60)G.chat.shift();
- Object.keys(link).forEach(k=>net.send(link[k],{t:'chat',m}));ls.set('ft_g_'+G.code,G);addChat(m)}
+ Object.keys(link).forEach(k=>net.send(link[k],{t:'chat',m}));toWatch({t:'chat',m});ls.set('ft_g_'+G.code,G);addChat(m)}
 function hostMsg(cid,m){if(!m||typeof m!=='object')return;
+ if(m.t==='watch'){if(Object.keys(link).some(k=>link[k]===cid))return;if(window.hubOpen!==true)return net.send(cid,{t:'nowatch',m:'공개방이 아니어서 관전할 수 없습니다.'});
+  const isNew=!watchers[cid];if(isNew&&Object.keys(watchers).length>=MAXW)return net.send(cid,{t:'nowatch',end:1,m:'관전 자리가 가득 찼습니다(최대 '+MAXW+'명).'});
+  watchers[cid]=1;net.send(cid,{t:'chatlog',l:G.chat||[]});net.send(cid,{t:'state',v:watchView()});if(isNew)watchCount();return}
+ if(watchers[cid]){if(m.t==='leave')dropWatch(cid);if(m.t!=='hello')return;dropWatch(cid)}
  if(m.t==='chat'){const pid=Object.keys(link).find(k=>link[k]===cid);if(pid)hostChat(pid,m.text);return}
  if(m.t==='leave'){const pid=Object.keys(link).find(k=>link[k]===cid);if(!pid)return;delete link[pid];const p=P(pid);if(!p)return;
   if(G.phase==='lobby'||G.phase==='end')G.players=G.players.filter(x=>x.id!==pid);else{p.online=false;p.bot=true;log(p.name+': 게임에서 나갔습니다. AI가 대신 플레이합니다')}sync();return}
@@ -530,30 +545,38 @@ function hostMsg(cid,m){if(!m||typeof m!=='object')return;
   p.truck=cleanTruck(m.truck);p.rec=cleanRec(m.rec);p.uid=String(m.uid||'');checkBadge(p);
   if(p.bot){p.bot=false;log(p.name+': 다시 들어와 직접 플레이합니다')}p.offAt=0;link[p.id]=cid;p.online=true;net.send(cid,{t:'chatlog',l:G.chat||[]});sync()}
  else if(m.t==='act'){const pid=Object.keys(link).find(k=>link[k]===cid);if(!pid)return;const e=apply(pid,m.a||{});if(e)net.send(cid,{t:'err',m:e});sync()}}
-function act(a){if(me.role==='host'){const e=apply(me.pid,a);if(e)toast(e);sync()}else net.send({t:'act',a})}
+function act(a){if(me.role==='watch')return;if(me.role==='host'){const e=apply(me.pid,a);if(e)toast(e);sync()}else net.send({t:'act',a})}
 
 /* ---------- 방 만들기 / 입장 ---------- */
 function randCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ';let s='';for(let i=0;i<4;i++)s+=A[rnd(A.length)-1];return s}
-function startHost(code,saved){me.role='host';me.code=code;status='방을 여는 중...';link={};
+function startHost(code,saved){me.role='host';me.code=code;status='방을 여는 중...';link={};watchers={};
  G=saved||newGame(code);G.players.forEach(p=>{if(!p.bot)p.offAt=Date.now()});if(!G.opt)G.opt={events:false};if(G.deadline)arm(G.phase);if(!G.evs)G.evs=[];G.players.forEach(p=>p.online=false);
  let hp=P(me.pid);if(!hp){hp={id:me.pid,name:me.name,color:COLORS[0],money:0,hand:[],committed:[]};G.players.unshift(hp)}hp.online=true;hp.truck=cleanTruck(prof.truck);hp.rec=cleanRec(myRec());hp.hof=myBadge();
  clearTimeout(startHost.h);startHost.h=setTimeout(()=>{if(!V&&me.role==='host'){status='방을 열지 못했습니다. 앱 안의 미리보기 화면에서는 연결이 막힙니다. 크롬·사파리 같은 브라우저에서 직접 열고, 인터넷 연결을 확인한 뒤 다시 만들어 주세요.';home()}},28000);
  net=hostNet(code,{open(){clearTimeout(startHost.h);status='';ls.set('ft_sess',{role:'host',code,name:me.name});drawChat();sync()},msg:hostMsg,
   down(){status='중계 서버와 연결이 끊겨 다시 연결하는 중입니다. 그동안 새로 들어올 수 없습니다.';V?render():home()},
-  gone(cid){const pid=Object.keys(link).find(k=>link[k]===cid);if(pid){delete link[pid];const p=P(pid);if(p){p.online=false;p.offAt=Date.now()}if(G.phase==='lobby')G.players=G.players.filter(x=>x.id!==pid);sync()}},
+  gone(cid){if(dropWatch(cid))return;const pid=Object.keys(link).find(k=>link[k]===cid);if(pid){delete link[pid];const p=P(pid);if(p){p.online=false;p.offAt=Date.now()}if(G.phase==='lobby')G.players=G.players.filter(x=>x.id!==pid);sync()}},
   err(e){if(e.type==='unavailable-id'){if(saved){status='이 방 코드가 아직 사용 중입니다. 잠시 후 다시 시도하세요.';V=null;G=null;home()}else startHost(randCode())}else{status='방 연결 오류('+e.type+'). 인터넷 연결을 확인하고, 미리보기 화면이 아닌 브라우저에서 열었는지 확인하세요.'+(e.detail?' ['+e.detail+']':'');V?render():home()}}});
  chat=G.chat||[];V=null;home()}
-function leaveLocal(){dropPeer();net=null;G=null;V=null;me.role='';chat=[];unread=0;prevS=null;ls.set('ft_sess',null);modal=null;showModal();showChat();home()}
-function doLeave(){if(me.role==='host'){Object.keys(link).forEach(k=>net.send(link[k],{t:'closed'}));peers.forEach(x=>{if(x.publish)try{x.publish(PREFIX+me.code+'/host','0',{retain:true})}catch(e){}});status='방을 닫았습니다.';setTimeout(leaveLocal,400)}else{if(net)net.send({t:'leave'});status='';setTimeout(leaveLocal,400)}}
-function startClient(code){me.role='client';me.code=code;status='방에 연결하는 중...';V=null;home();
- net=clientNet(code,{open(){status='';ls.set('ft_sess',{role:'client',code,name:me.name});net.send(helloMsg())},
-  msg(m){if(me.role!=='client')return;if(m.t==='closed'){status='방장이 방을 닫았습니다.';leaveLocal();return}
+function leaveLocal(){const w=me.role==='watch';dropPeer();net=null;G=null;V=null;watchers={};me.role='';chat=[];unread=0;prevS=null;if(!w)ls.set('ft_sess',null);modal=null;showModal();showChat();home()}
+function doLeave(){if(me.role==='host'){Object.keys(link).forEach(k=>net.send(link[k],{t:'closed'}));toWatch({t:'closed'});peers.forEach(x=>{if(x.publish)try{x.publish(PREFIX+me.code+'/host','0',{retain:true})}catch(e){}});status='방을 닫았습니다.';setTimeout(leaveLocal,400)}else{if(net)net.send({t:'leave'});status='';setTimeout(leaveLocal,400)}}
+function startClient(code,watch){const R=watch?'watch':'client';let no=0;me.role=R;me.code=code;status='방에 연결하는 중...';V=null;home();
+ net=clientNet(code,{open(){if(watch){net.send({t:'watch'});return}status='';ls.set('ft_sess',{role:'client',code,name:me.name});net.send(helloMsg())},
+  msg(m){if(me.role!==R)return;if(m.t==='closed'){status='방장이 방을 닫았습니다.';leaveLocal();return}
+   if(m.t==='wn')return setWn(+m.n||0);
+   if(watch){if(m.t==='nowatch'){/* 방장 화면이 새로고침된 직후에는 공개 표시가 잠깐 늦을 수 있어 다시 물어봅니다 */
+     if(!m.end&&no++<(V?6:2)){const nt=net;setTimeout(()=>{if(net===nt&&me.role===R)net.send({t:'watch'})},2500);return}status=String(m.m||'관전할 수 없습니다.');leaveLocal();return}
+    if(m.t==='state'){no=0;status=''}}
    if(m.t==='repid'){me.pid='p'+Math.random().toString(36).slice(2,10);ss.set('ft_pid_tab',me.pid);net.send(helloMsg());return}
    if(m.t==='chat')addChat(m.m);else if(m.t==='chatlog'){chat=Array.isArray(m.l)?m.l:[];drawChat()}else if(m.t==='state'){V=m.v;render()}else if(m.t==='err'){toast(m.m);if(!V){status=m.m;home()}}},
-  lost(){if(me.role!=='client')return;status='연결이 끊겼습니다. 다시 연결하는 중...';V?render():home()},
-  retry(n){if(me.role!=='client')return;status='방을 찾는 중... ('+(n+1)+'/7)';home()},
-  slow(){if(me.role==='client'&&!V){status='방은 찾았지만 연결이 지연되고 있습니다. 와이파이와 휴대폰 데이터를 바꿔 가며 다시 시도해 보세요.';home()}},
-  err(e){if(me.role!=='client')return;status=e.type==='peer-unavailable'?'방 '+code+'을(를) 찾을 수 없습니다. 방장 화면에 "방이 열려 있습니다"가 보이는지, 코드가 맞는지 확인하세요.':'연결 오류('+e.type+'). 인터넷 연결을 확인하고, 미리보기 화면이 아닌 브라우저에서 열었는지 확인하세요.';V?render():home()}})}
+  lost(){if(me.role!==R)return;status='연결이 끊겼습니다. 다시 연결하는 중...';V?render():home()},
+  retry(n){if(me.role!==R)return;status='방을 찾는 중... ('+(n+1)+'/7)';home()},
+  slow(){if(me.role===R&&!V){status='방은 찾았지만 연결이 지연되고 있습니다. 와이파이와 휴대폰 데이터를 바꿔 가며 다시 시도해 보세요.';home()}},
+  err(e){if(me.role!==R)return;status=e.type==='peer-unavailable'?'방 '+code+'을(를) 찾을 수 없습니다. 방장 화면에 "방이 열려 있습니다"가 보이는지, 코드가 맞는지 확인하세요.':'연결 오류('+e.type+'). 인터넷 연결을 확인하고, 미리보기 화면이 아닌 브라우저에서 열었는지 확인하세요.';V?render():home()}})}
+
+/* 허브의 공개방 목록에서 부릅니다. 자리를 차지하지 않고 구경만 합니다. */
+window.ftWatch=code=>{code=String(code||'').trim().toUpperCase();if(!/^[A-Z]{4}$/.test(code))return false;if(me.role){toast('지금 있는 방에서 나간 뒤에 관전할 수 있습니다.');return false}
+ if(!LOCAL&&typeof mqtt==='undefined'&&typeof Peer==='undefined'){toast('통신 모듈을 불러오지 못했습니다. 인터넷 연결을 확인하세요.');return false}startClient(code,true);return true};
 
 /* ---------- 규칙 익히기 ---------- */
 const TOUR=[
@@ -566,6 +589,7 @@ const TOUR=[
 ];
 function showModal(){const el=document.getElementById('modal');if(!modal){el.style.display='none';return}let h='';
  if(modal.k==='tour'){const s=TOUR[modal.i];h=`<div class="sub">규칙 익히기 ${modal.i+1} / ${TOUR.length}</div><h2 style="font-size:22px;margin-top:4px">${s[0]}</h2>${s[1]}<div class="row" style="justify-content:space-between;margin-top:14px"><button class="ghost" data-a="tourPrev" ${modal.i?'':'disabled'}>이전</button><button data-a="${modal.i<TOUR.length-1?'tourNext':'closeM'}">${modal.i<TOUR.length-1?'다음':'닫기'}</button></div>`}
+ else if(modal.k==='leave'&&me.role==='watch')h=`<h2 style="font-size:22px">관전을 그만할까요?</h2><p>첫 화면으로 돌아갑니다. 게임에는 영향이 없습니다.</p><div class="row"><button data-a="leaveOk">나가기</button><button class="ghost" data-a="closeM">계속 보기</button></div>`;
  else if(modal.k==='leave'){const host=me.role==='host';h=`<h2 style="font-size:22px">${host?'방을 닫을까요?':'게임에서 나갈까요?'}</h2><p>${host?'방장이 나가면 방이 닫히고 모든 참가자의 게임이 끝납니다.':'나가면 남은 게임은 AI가 내 자리에서 대신 플레이합니다. 같은 기기에서 같은 방 코드로 다시 들어오면 자리를 되찾습니다.'}</p><div class="row"><button data-a="leaveOk" style="background:var(--r);box-shadow:0 3px 0 #b9432a">${host?'방 닫고 나가기':'나가기'}</button><button class="ghost" data-a="closeM">계속하기</button></div>`}
  else if(modal.k==='truck'){const t=prof.truck,sw=(k,list)=>list.map(v=>`<button class="sw ${t[k]===v?'on':''}" data-a="tset" data-k="${k}" data-v="${v}" style="background:${v}" aria-label="${v}"></button>`).join('');
   h=`<h2 style="font-size:22px">트럭 꾸미기</h2><div style="text-align:center"><span class="truck" style="width:170px">${truckSvg(COLORS[0],[...(me.name||'나')][0],0,t,myBadge())}</span></div>
@@ -652,11 +676,11 @@ function render(){showChat();if(!V){home();return}
  const my=V.players.find(p=>p.id===V.you),isHost=V.you===V.host,n=V.players.length,turnP=V.turn>=0?V.players[V.turn]:null,myTurn=V.phase==='act'&&turnP&&turnP.id===V.you;
  const key=[V.round,V.phase,V.turn,my?my.commitN:0,my&&my.ready].join('|');if(key!==uiKey){uiKey=key;ui={place:[null,null],pick:[],card:null,ci:null,truck:null}}
  const nm=id=>esc(V.players.find(p=>p.id===id).name);
- let h=`<div class="top"><div><h1>${LOGO}푸드트럭 눈치대전</h1><div class="sub">${V.phase==='lobby'?'대기실':V.phase==='end'?'게임 종료':V.round+' / '+ROUNDS+' 라운드'}${V.events&&V.phase!=='lobby'?' · 행사 카드 사용':''}${status?' · '+esc(status):''}</div>
- <div class="row" style="margin-top:6px"><button class="ghost sm" data-a="rules">규칙 보기</button><button class="ghost sm" data-a="help">도움말 ${help?'켜짐':'꺼짐'}</button><button class="ghost sm" data-a="snd">효과음 ${sndOn?'켜짐':'꺼짐'}</button><button class="ghost sm" data-a="truckEd">내 트럭</button><button class="ghost sm" data-a="leave">나가기</button>${V.you===V.host&&V.phase!=='lobby'&&V.phase!=='end'?'<button class="ghost sm" data-a="endAsk">게임 강제 종료</button>':''}<button class="ghost sm" data-a="bgm">음악: ${bgmI<0?'없음':BGM[bgmI].n}</button></div></div><div style="text-align:right"><div class="sub">방 코드</div><div class="code">${esc(V.code)}</div></div></div>`;
+ let h=`<div class="top"><div><h1>${LOGO}푸드트럭 눈치대전</h1><div class="sub">${V.phase==='lobby'?'대기실':V.phase==='end'?'게임 종료':V.round+' / '+ROUNDS+' 라운드'}${V.events&&V.phase!=='lobby'?' · 행사 카드 사용':''}${V.watch?' · <b>관전 중</b>':''}<span id="wn">${V.watchN?' · 관전 '+V.watchN+'명':''}</span>${status?' · '+esc(status):''}</div>
+ <div class="row" style="margin-top:6px"><button class="ghost sm" data-a="rules">규칙 보기</button><button class="ghost sm" data-a="help">도움말 ${help?'켜짐':'꺼짐'}</button><button class="ghost sm" data-a="snd">효과음 ${sndOn?'켜짐':'꺼짐'}</button>${V.watch?'':'<button class="ghost sm" data-a="truckEd">내 트럭</button>'}<button class="ghost sm" data-a="leave">나가기</button>${V.you===V.host&&V.phase!=='lobby'&&V.phase!=='end'?'<button class="ghost sm" data-a="endAsk">게임 강제 종료</button>':''}<button class="ghost sm" data-a="bgm">음악: ${bgmI<0?'없음':BGM[bgmI].n}</button></div></div><div style="text-align:right"><div class="sub">방 코드</div><div class="code">${esc(V.code)}</div></div></div>`;
  if(V.phase==='lobby'){
-  h+=`<div class="banner">친구에게 방 코드 ${esc(V.code)}를 알려 주세요</div><div class="sub" style="margin-top:6px">${status?'':'방이 열려 있습니다. 지금 입장할 수 있습니다. '}같은 파일(또는 같은 주소)을 열고 코드를 입력하면 들어옵니다.</div>
-  <div class="garage">${V.players.map(p=>`<div style="text-align:center;opacity:${p.online?1:.5}"><span class="truck" style="--c:${p.color}">${truckSvg(p.color,[...p.name][0]||'?',0,p.truck,p.badge)}</span><div class="jua">${esc(p.name)}</div><div class="sub">${p.id===V.host?'방장':'참가자'}${p.id===V.you?' · 나':''}${p.badge?' · 명예의 전당':''}</div><div class="sub">1등 ${p.rec.w}회 · 누적 ${p.rec.m}원</div></div>`).join('')}</div>
+  h+=V.watch?`<div class="banner">관전 중입니다. 방장이 시작하면 게임이 보입니다</div><div class="sub" style="margin-top:6px">직접 하려면 나간 뒤 공개방 목록에서 들어가세요.</div>`:`<div class="banner">친구에게 방 코드 ${esc(V.code)}를 알려 주세요</div><div class="sub" style="margin-top:6px">${status?'':'방이 열려 있습니다. 지금 입장할 수 있습니다. '}같은 파일(또는 같은 주소)을 열고 코드를 입력하면 들어옵니다.</div>`;
+  h+=`<div class="garage">${V.players.map(p=>`<div style="text-align:center;opacity:${p.online?1:.5}"><span class="truck" style="--c:${p.color}">${truckSvg(p.color,[...p.name][0]||'?',0,p.truck,p.badge)}</span><div class="jua">${esc(p.name)}</div><div class="sub">${p.id===V.host?'방장':'참가자'}${p.id===V.you?' · 나':''}${p.badge?' · 명예의 전당':''}</div><div class="sub">1등 ${p.rec.w}회 · 누적 ${p.rec.m}원</div></div>`).join('')}</div>
   <div class="box"><h2>행사 카드: ${V.events?'사용':'사용 안 함'}</h2><div class="sub">라운드마다 장소 한 곳에 특별 규칙이 붙습니다. 기본 규칙으로 한 판 해 본 뒤에 켜는 것을 권합니다.</div>${isHost?`<div class="row" style="margin-top:8px"><button class="ghost" data-a="opt">${V.events?'끄기':'켜기'}</button></div>`:''}</div>
   <div class="box"><h2>시간 제한: ${V.timerOn?'사용':'사용 안 함'}</h2><div class="sub">트럭 배치 30초, 카드 고르기 1분, 카드 1장 사용 30초. 시간이 지나면 아직 고르지 않은 사람의 선택이 무작위로 정해집니다. 정산 화면은 15초 뒤 자동으로 넘어갑니다.</div>${isHost?`<div class="row" style="margin-top:8px"><button class="ghost" data-a="limit">${V.timerOn?'끄기':'켜기'}</button></div>`:''}</div>
   <div class="box">${isHost?`<button data-a="start" ${n<2?'disabled':''}>게임 시작 (${n}명)</button><div class="sub" style="margin-top:6px">2~6명. 시작한 뒤에는 새로 들어올 수 없습니다.</div>`:'방장이 시작하기를 기다리는 중입니다. 기다리는 동안 규칙을 익혀 두세요.'}</div><div class="box">${LEARN}</div>`;
@@ -665,9 +689,9 @@ function render(){showChat();if(!V){home();return}
  const need=ui.card?CARDS[ui.card].need:[];const wantTruck=myTurn&&ui.card&&(need[0]==='own'||need[0]==='other')&&!ui.truck;
  const placing=V.phase==='place'&&my&&!my.ready;
  const wantVenue=(placing&&ui.place.includes(null))||(myTurn&&ui.card&&(need[0]==='venue'||(need.includes('dest')&&ui.truck)));
- if(V.phase==='place'){msg=my.ready?`다른 사람을 기다리는 중 (${waitN}/${n})`:'서로 다른 장소 2곳을 눌러 트럭을 몰래 보내세요';
+ if(V.phase==='place'){msg=!my||my.ready?`${my?'다른 사람을 기다리는 중':'참가자들이 몰래 트럭을 보내는 중'} (${waitN}/${n})`:'서로 다른 장소 2곳을 눌러 트럭을 몰래 보내세요';
   coach='<b>생각할 점</b> 손님 수는 아직 모릅니다(주사위 범위만 다름). 손님은 그 장소의 트럭 수로 나눕니다. 예: 12명에 트럭 3대면 4원씩, 6명에 혼자면 6원. 내 트럭 2대는 서로 다른 장소에 놓아야 하고, 보낸 트럭을 누르면 차고로 돌아옵니다.'+(V.events?' 노란 "행사" 표시가 있는 장소는 규칙이 다릅니다.':'')}
- else if(V.phase==='pick'){msg=my.ready?`다른 사람을 기다리는 중 (${waitN}/${n})`:'이번 라운드에 쓸 카드를 매트에 올리세요';
+ else if(V.phase==='pick'){msg=!my||my.ready?`${my?'다른 사람을 기다리는 중':'참가자들이 이번 라운드에 쓸 카드를 고르는 중'} (${waitN}/${n})`:'이번 라운드에 쓸 카드를 매트에 올리세요';
   coach='<b>주의</b> 매트에 올린 카드는 이번 라운드에 반드시 써야 하고, 카드는 다시 채워지지 않습니다(17장으로 5라운드). 0장이어도 됩니다. 장소 아래 "지금 정산하면"이 현재 예상 수입입니다.'}
  else if(V.phase==='act'){msg=myTurn?(ui.card?(wantTruck?(need[0]==='own'?'내 트럭을 고르세요':'다른 사람의 트럭을 고르세요'):need.includes('dest')?'옮길 장소를 고르세요':'장소를 고르세요'):'내 차례! 사용할 카드를 고르세요'):`${esc(turnP.name)}의 차례`;
   coach=myTurn?(ui.card?`<b>${CARDS[ui.card].n}</b> ${CARDS[ui.card].d} ${CARDS[ui.card].tip} 노랗게 빛나는 대상을 누르면 바로 사용됩니다.`:'<b>내 차례</b> 매트의 카드 1장을 눌러 사용하세요. 매트에 올린 카드는 반드시 써야 합니다. 쓸 대상이 하나도 없는 카드만 버릴 수 있습니다.'):'<b>진행 방식</b> 선 플레이어부터 한 장씩 차례로 사용합니다. 올린 카드가 없는 사람은 건너뜁니다. 모두 다 쓰면 정산합니다.'}
@@ -677,7 +701,7 @@ function render(){showChat();if(!V){home();return}
  h+=`<div class="banner">${msg}</div>`;
  if(V.dl&&V.phase!=='end'&&V.phase!=='lobby')h+=`<div class="timer" id="tm"><i id="tbar"></i><span id="tsec"></span></div>`;
  if(V.newEv&&V.phase==='place'){const e=EVS[V.newEv.k];h+=`<div class="evnew"><b class="jua" style="font-size:16px">이번 라운드 새 행사 · ${VNAME[V.venues[V.newEv.i].die]}: ${e.n}</b><br>${e.d} <button class="ghost sm" data-a="evInfo" data-e="${V.newEv.k}">예시 보기</button><div class="sub">이 장소에만 적용되고, 교체될 때까지 다음 라운드에도 남습니다.</div></div>`}
- if(help&&coach)h+=`<div class="coach">${coach}</div>`;
+ if(help&&coach&&my)h+=`<div class="coach">${coach}</div>`;
  h+=`<div class="players">${V.players.map((p,i)=>`<div class="pl ${turnP&&turnP.id===p.id?'turn':''} ${p.online||p.bot?'':'off'}" style="--c:${p.color}"><b>${esc(p.name)}${p.id===V.you?' (나)':''}${i===V.start&&V.phase!=='end'?'<span class="first" title="이번 라운드 선 플레이어">선</span>':''}</b><span class="money"><i></i>${p.money}원</span><div class="minis" title="남은 카드 ${p.handN}장">${'<span class="mini"></span>'.repeat(p.handN)}${'<span class="mini use"></span>'.repeat(V.phase==='act'?p.commitN:0)}</div><div class="sub">카드 ${p.handN}${V.phase==='act'?' · 매트 '+p.commitN:''}${(V.phase==='place'||V.phase==='pick')?(p.ready?' · 확정':' · 고민 중'):''}${p.bot?' · AI 대신 플레이':p.online?'':' · 접속 끊김'}</div></div>`).join('')}</div>`;
  if(V.phase!=='end'){
   h+=`<div class="town">${V.venues.map((v,i)=>{const here=V.trucks.filter(t=>t.venue===i),c=calcVenue(v,here.length),tags=[];if(v.flyer)tags.push('전단지 +'+3*v.flyer);if(v.promo)tags.push('홍보'+(v.promo>1?' x'+v.promo:''));if(v.rain)tags.push('소나기'+(v.rain>1?' x'+v.rain:''));if(v.extraTo)tags.push('덤: '+nm(v.extraTo));if(v.solo.length)tags.push('단독 영업: '+v.solo.map(nm).join(', '));
@@ -692,7 +716,8 @@ function render(){showChat();if(!V){home();return}
  // 카드 트레이
  let tray='';
  const deck=k=>`<div class="deck" id="deck">${'<div class="cb"></div>'.repeat(Math.min(3,Math.max(1,k)))}<span>${k}</span></div>`;
- if(V.phase==='pick'&&!my.ready){const rest=my.hand.map((c,i)=>i).filter(i=>!ui.pick.includes(i));
+ if(!my);
+ else if(V.phase==='pick'&&!my.ready){const rest=my.hand.map((c,i)=>i).filter(i=>!ui.pick.includes(i));
   tray=`<h2>이번 라운드에 쓸 카드 · 남은 라운드 ${ROUNDS-V.round+1}</h2><div class="mat">${ui.pick.length?ui.pick.map(i=>cardHtml(my.hand[i],{act:'togglePick',f:'h'+i,i,on:1})).join(''):'<em>아래 카드를 누르면 매트로 올라옵니다. 올리지 않아도 됩니다.</em>'}</div>
   <div class="fan">${deck(rest.length)}${rest.map(i=>cardHtml(my.hand[i],{act:'togglePick',f:'h'+i,i})).join('')}</div><div class="row" style="margin-top:10px"><button data-a="pickOk">${ui.pick.length?ui.pick.length+'장으로 확정':'카드 없이 진행'}</button></div>`}
  else if(V.phase==='act'){tray=`<h2>매트 위의 내 카드 (${my.committed.length}장)</h2><div class="mat">${my.committed.length?my.committed.map((c,i)=>cardHtml(c,myTurn?{act:'card',f:'m'+i,i,on:ui.ci===i}:{f:'m'+i})).join(''):'<em>이번 라운드에 올린 카드가 없습니다.</em>'}</div>
@@ -731,7 +756,7 @@ const cBtn=document.getElementById('chatBtn'),cPan=document.getElementById('chat
 function placeChat(){const w=innerWidth,h=innerHeight;let x=chatPos?chatPos.x:w-70,y=chatPos?chatPos.y:h-150;x=Math.max(6,Math.min(w-60,x));y=Math.max(6,Math.min(h-60,y));
  cBtn.style.left=x+'px';cBtn.style.top=y+'px';const pw=Math.min(290,w-16),ph=Math.min(360,h-90);
  cPan.style.left=Math.max(8,Math.min(w-pw-8,x+54-pw))+'px';cPan.style.top=(y>ph+14?y-ph-8:Math.min(h-ph-8,y+62))+'px'}
-function showChat(){const on=!!V;cBtn.style.display=on?'grid':'none';cPan.style.display=on&&chatOpen?'flex':'none';const n=document.getElementById('chatN');n.style.display=unread&&!chatOpen?'grid':'none';n.textContent=unread>99?'99+':unread;cBtn.setAttribute('aria-label',unread&&!chatOpen?'채팅 열기, 읽지 않은 메시지 '+unread+'개':'채팅 열기/닫기');if(on)placeChat()}
+function showChat(){const on=!!V;cBtn.style.display=on?'grid':'none';cPan.style.display=on&&chatOpen?'flex':'none';document.getElementById('chatForm').style.display=V&&V.watch?'none':'';const n=document.getElementById('chatN');n.style.display=unread&&!chatOpen?'grid':'none';n.textContent=unread>99?'99+':unread;cBtn.setAttribute('aria-label',unread&&!chatOpen?'채팅 열기, 읽지 않은 메시지 '+unread+'개':'채팅 열기/닫기');if(on)placeChat()}
 function drawChat(){cList.innerHTML=chat.length?chat.map(m=>`<p><b style="--c:${esc(m.color)}">${esc(m.name)}</b> ${esc(m.text)}</p>`).join(''):'<p class="sub">아직 메시지가 없습니다.</p>';cList.scrollTop=cList.scrollHeight;showChat()}
 function addChat(m){SFX.chat();chat.push(m);if(chat.length>60)chat.shift();if(!chatOpen)unread++;drawChat();if(!chatOpen){const n=document.getElementById('chatN');n.classList.remove('new');void n.offsetWidth;n.classList.add('new')}}
 function toggleChat(){chatOpen=!chatOpen;ls.set('ft_chatOpen',chatOpen);if(chatOpen){unread=0}showChat();if(chatOpen){cList.scrollTop=cList.scrollHeight}}
